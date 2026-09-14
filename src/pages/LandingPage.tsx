@@ -60,11 +60,28 @@ export default function LandingPage() {
 
       </section>
 
+      <section className="relative overflow-hidden rounded-2xl border border-maroon-100 bg-gradient-to-br from-white via-maroon-50/50 to-rose-50 p-5 shadow-sm sm:p-6" aria-labelledby="user-guide-title">
+        <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-maroon-100/60 blur-2xl" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-maroon-700 text-xl text-white shadow-lg shadow-maroon-700/20"><i className="fa-solid fa-book-open" /></span>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[.16em] text-maroon-700">Getting started</p>
+              <h2 id="user-guide-title" className="mt-1 text-xl font-bold text-slate-950">คู่มือการใช้งานระบบ</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">เรียนรู้ขั้นตอนการบันทึกอุบัติการณ์ความเสี่ยงแบบทีละขั้นตอน ตั้งแต่การเลือกประเภทเหตุการณ์จนถึงการส่งข้อมูล</p>
+            </div>
+          </div>
+          <a href="https://canva.link/ohv2kvqfrtr79bj" target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-maroon-700 px-4 py-3 text-sm font-bold text-white shadow-md shadow-maroon-700/20 transition hover:-translate-y-0.5 hover:bg-maroon-800 focus:outline-none focus:ring-4 focus:ring-maroon-200">
+            <i className="fa-solid fa-book-open" /> เปิดคู่มือ <i className="fa-solid fa-arrow-up-right-from-square text-xs" />
+          </a>
+        </div>
+      </section>
+
       <section className="grid gap-6 lg:grid-cols-1">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-maroon-700">Recent activity</p><h2 className="mt-1 text-xl font-bold text-slate-950">กิจกรรมล่าสุด</h2></div><Link to="/charts" className="text-xs font-semibold text-maroon-700 hover:underline">รายงานผู้บริหาร</Link></div><div className="mt-4 divide-y divide-slate-100">{loading ? [1, 2, 3].map(item => <div key={item} className="flex animate-pulse gap-3 py-3"><span className="h-9 w-9 rounded-lg bg-slate-100" /><span className="h-4 flex-1 rounded bg-slate-100" /></div>) : metrics.recent.map((item, index) => <div key={item.id || index} className="flex items-center gap-3 py-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-maroon-50 text-maroon-700"><i className="fa-solid fa-file-waveform" /></span><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-slate-800">{item.risk_type || 'Incident ใหม่'}</p><p className="text-xs text-slate-400">{formatThaiDate(String(item.incident_date).slice(0, 10))} · {item.group_type || 'ไม่ระบุประเภท'}</p></div></div>)}</div></div>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-4"><Link to="/report" className="quick-action"><i className="fa-solid fa-plus" /><span>บันทึกใหม่</span></Link><Link to="/data" className="quick-action"><i className="fa-solid fa-list" /><span>ดูรายการทั้งหมด</span></Link><Link to="/audit" className="quick-action"><i className="fa-solid fa-shield-halved" /><span>Audit Log</span></Link><Link to="/charts" className="quick-action"><i className="fa-solid fa-chart-pie" /><span>รายงานผู้บริหาร</span></Link></section>
+      <section className="grid gap-4 sm:grid-cols-5"><Link to="/report" className="quick-action"><i className="fa-solid fa-plus" /><span>บันทึกใหม่</span></Link><Link to="/data" className="quick-action"><i className="fa-solid fa-list" /><span>ดูรายการทั้งหมด</span></Link><a href="https://canva.link/ohv2kvqfrtr79bj" target="_blank" rel="noopener noreferrer" className="quick-action"><i className="fa-solid fa-book-open" /><span>คู่มือการใช้งาน</span></a><Link to="/audit" className="quick-action"><i className="fa-solid fa-shield-halved" /><span>Audit Log</span></Link><Link to="/charts" className="quick-action"><i className="fa-solid fa-chart-pie" /><span>รายงานผู้บริหาร</span></Link></section>
     </div>
   );
 }
