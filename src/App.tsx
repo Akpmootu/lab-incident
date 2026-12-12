@@ -13,6 +13,7 @@ const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
 const OfflineDrafts = lazy(() => import('./pages/OfflineDrafts'));
 const SystemStatus = lazy(() => import('./pages/SystemStatus'));
 const IncidentDetail = lazy(() => import('./pages/IncidentDetail'));
+const RiskMatrix = lazy(() => import('./pages/RiskMatrix'));
 
 export default function App() {
   const [isAppLoading, setIsAppLoading] = useState(true);
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/report" element={<IncidentForm />} />
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/charts" element={<ChartDashboard />} />
+              <Route path="/risk-matrix" element={<RiskMatrix />} />
               <Route path="/data" element={<DataTable />} />
               <Route path="/audit" element={<AuditLog />} />
               <Route path="/settings/notifications" element={<NotificationSettings />} />

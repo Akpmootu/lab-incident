@@ -24,6 +24,10 @@ export interface IncidentRecord {
   status_reason?: string | null;
   resolution_note?: string | null;
   verification_note?: string | null;
+  likelihood?: number | string | null;
+  consequence?: number | string | null;
+  risk_score?: number | string | null;
+  risk_level?: string | null;
 }
 
 async function request<T>(options: RequestInit = {}, query = ''): Promise<T> {

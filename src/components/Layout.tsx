@@ -7,7 +7,7 @@ import { fetchIncidents, IncidentRecord } from '../lib/dataApi';
 type MenuItem = { path: string; icon: string; label: string; description?: string; badge?: number };
 const groups: { label: string; items: MenuItem[] }[] = [
   { label: 'บันทึกข้อมูล', items: [{ path: '/report', icon: 'fa-solid fa-pen-to-square', label: 'บันทึกความเสี่ยงใหม่', description: 'สร้างรายการ Incident ใหม่' }, { path: '/data', icon: 'fa-solid fa-list-check', label: 'รายการความเสี่ยง', description: 'ค้นหาและติดตามรายการทั้งหมด' }, { path: '/offline-drafts', icon: 'fa-solid fa-cloud-arrow-up', label: 'Offline Drafts', description: 'รายการที่รอการซิงก์' }] },
-  { label: 'ติดตามและวิเคราะห์', items: [{ path: '/dashboard', icon: 'fa-solid fa-table', label: 'Dashboard', description: 'สรุปข้อมูลในรูปแบบตาราง' }, { path: '/charts', icon: 'fa-solid fa-chart-pie', label: 'รายงานผู้บริหาร', description: 'ตัวชี้วัดและแนวโน้ม' }] },
+  { label: 'ติดตามและวิเคราะห์', items: [{ path: '/dashboard', icon: 'fa-solid fa-table', label: 'Dashboard', description: 'สรุปข้อมูลในรูปแบบตาราง' }, { path: '/charts', icon: 'fa-solid fa-chart-pie', label: 'รายงานผู้บริหาร', description: 'ตัวชี้วัดและแนวโน้ม' }, { path: '/risk-matrix', icon: 'fa-solid fa-table-cells', label: 'แผนผังประเมินความเสี่ยง', description: 'Risk Assessment Matrix รายเดือน/ไตรมาส' }] },
   { label: 'การกำกับดูแล', items: [{ path: '/audit', icon: 'fa-solid fa-clock-rotate-left', label: 'Audit Log', description: 'ประวัติการเปลี่ยนแปลง' }, { path: '/settings/notifications', icon: 'fa-solid fa-bell', label: 'Notification Settings', description: 'ตั้งค่าการแจ้งเตือน' }, { path: '/system-status', icon: 'fa-solid fa-heart-pulse', label: 'System Status', description: 'สถานะการเชื่อมต่อระบบ' }] },
 ];
 const allItems = groups.flatMap(group => group.items);
@@ -25,7 +25,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [draftCount, setDraftCount] = useState(() => Number(Boolean(localStorage.getItem('lab-incident-form-draft'))) + Number(Boolean(localStorage.getItem('lab-incident-pending-submit'))));
   const location = useLocation();
   const navigate = useNavigate();
-  const deployVersion = '2.5.1';
+  const deployVersion = '2.6.0';
   const deployRef = import.meta.env.VITE_DEPLOY_REF || 'local';
   const activeItem = allItems.find(item => item.path.split('?')[0] === location.pathname) ?? { label: location.pathname === '/' ? 'ภาพรวม' : 'Workspace', icon: 'fa-solid fa-grid-2' };
   const filteredItems = useMemo(() => allItems.filter(item => `${item.label} ${item.description}`.toLowerCase().includes(query.toLowerCase())).slice(0, 6), [query]);
