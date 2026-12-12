@@ -28,6 +28,8 @@ export interface IncidentRecord {
   consequence?: number | string | null;
   risk_score?: number | string | null;
   risk_level?: string | null;
+  event_id?: string | null;
+  entry_no?: number | string | null;
 }
 
 async function request<T>(options: RequestInit = {}, query = ''): Promise<T> {
@@ -64,6 +66,12 @@ export async function saveNotificationSettings(settings: NotificationSettings): 
 
 export async function createIncident(data: Omit<IncidentRecord, 'id' | 'created_at'>) {
   const result = await request<{ data: IncidentRecord }>({ method: 'POST', body: JSON.stringify(data) });
+  return result.data;
+}
+
+/** Saves every risk entry of one event as its own row; returns the created rows. */
+export async function createIncidentEvent(rows: Record<string, unknown>[]): Promise<IncidentRecord[]> {
+  const result = await request<{ data: IncidentRecord[] }>({ method: 'POST', body: JSON.stringify({ entries: rows }) });
   return result.data;
 }
 

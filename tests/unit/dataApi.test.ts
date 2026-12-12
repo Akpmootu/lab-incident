@@ -1,0 +1,27 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { prepareNewIncidents, INCIDENT_HEADERS } from '../../api/data.ts';
+
+const now = '2026-12-12T03:00:00.000Z';
+
+test('headers end with event_id and entry_no', () => {
+  assert.deepEqual(INCIDENT_HEADERS.slice(-2), ['event_id', 'entry_no']);
+});
+
+test('batch body makes one scored row per entry with distinct ids', () => {
+  const rows = prepareNewIncidents({ entries: [
+    { event_id: 'EVT', entry_no: 1, impact_level: 'E', likelihood: 3, responsible_person: 'A' },
+    { event_id: 'EVT', entry_no: 2, impact_level: '2', likelihood: 5, responsible_person: 'A' },
+  ] }, now);
+  assert.equal(rows.length, 2);
+  assert.notEqual(rows[0].id, rows[1].id);
+  assert.equal(rows[0].risk_score, 12);
+  assert.equal(rows[1].risk_score, 15);
+  assert.ok(rows.every((r) => r.event_id === 'EVT' && r.created_at === now && r.resolution_status === 'Open' && r.target_resolution_date === '2026-12-19'));
+});
+
+test('single-object body (old offline queue) still makes one row', () => {
+  const rows = prepareNewIncidents({ impact_level: 'C', likelihood: 1, risk_items: ['x'] }, now);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].risk_score, 2);
+});
