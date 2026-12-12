@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/utils";
-import { CONSEQUENCE_LEVELS, LIKELIHOOD_LEVELS, RISK_DEGREES, consequenceFromImpact } from "../../lib/riskMatrix";
-import { DEPARTMENTS, IMPACT_LEVELS, RISK_ITEMS, entryErrors, entryScore, impactColor, setEntryItem, type RiskEntry, type RiskType } from "../../lib/riskEntries";
+import { CONSEQUENCE_LEVELS, LIKELIHOOD_LEVELS, RISK_DEGREES, consequenceFromImpact, riskDegree, type RiskDegree } from "../../lib/riskMatrix";
+import { DEPARTMENTS, IMPACT_LEVELS, RISK_ITEMS, riskTypeOfItem, entryErrors, entryScore, impactColor, likelihoodColor, setEntryItem, type RiskEntry, type RiskType } from "../../lib/riskEntries";
+import { RISK_TAB_THEME, riskTypeBadge, type RiskTab } from "./riskTypeTheme";
 
-type Tab = RiskType | "custom";
+type Tab = RiskTab;
 
 interface Props {
   entry: RiskEntry;
@@ -34,6 +35,60 @@ function ScoreBadge({ entry, compact = false }: { entry: RiskEntry; compact?: bo
   if (!score) return <span data-testid="entry-score" className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-400">ยังไม่มีคะแนน</span>;
   const degree = RISK_DEGREES[score.degree];
   return <span data-testid="entry-score" className={cn("inline-flex items-center gap-1 rounded-full font-bold", compact ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs")} style={{ background: degree.bg, color: degree.text }}>{score.likelihood} × {score.consequence} = {score.score} · {degree.th}</span>;
+}
+
+const DEGREE_ORDER: RiskDegree[] = ["Low", "Medium", "High", "Extreme"];
+
+/** Big L × C result, where it falls on the 5×5 matrix, and which band it is in. */
+function ScorePanel({ entry }: { entry: RiskEntry }) {
+  const score = entryScore(entry);
+  if (!score) {
+    return (
+      <div className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-4">
+        <span data-testid="entry-score" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white text-3xl font-black text-slate-300 ring-1 ring-slate-200">?</span>
+        <p className="text-sm text-slate-500"><b className="block text-slate-700">คะแนนความเสี่ยงสุทธิ (L × C)</b>เลือกระดับผลกระทบและโอกาสเกิดซ้ำ ระบบจะคำนวณคะแนนและบอกตำแหน่งใน Risk Matrix ให้</p>
+      </div>
+    );
+  }
+  const degree = RISK_DEGREES[score.degree];
+  return (
+    <div data-testid="score-panel" className="overflow-hidden rounded-2xl border-2 bg-white" style={{ borderColor: degree.bg }}>
+      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+        <div className="flex items-center gap-4 sm:flex-1">
+          <div data-testid="entry-score" className="flex h-24 w-24 shrink-0 flex-col items-center justify-center rounded-2xl shadow-lg" style={{ background: degree.bg, color: degree.text }}>
+            <span className="text-5xl font-black leading-none tabular-nums">{score.score}</span>
+            <span className="mt-1 text-[11px] font-bold opacity-90">L{score.likelihood} × C{score.consequence}</span>
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">คะแนนความเสี่ยงสุทธิ (L × C)</p>
+            <p className="mt-0.5 text-xl font-black text-slate-900">ความเสี่ยง{degree.th} <span className="text-sm font-bold text-slate-400">({score.degree} · {degree.range})</span></p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">{degree.meaning}</p>
+          </div>
+        </div>
+        {/* Mini risk matrix: Likelihood 5→1 from top, Consequence 1→5 from left */}
+        <div className="flex shrink-0 items-center gap-1.5 self-center" aria-label={`ตำแหน่งใน Risk Matrix: Likelihood ${score.likelihood}, Consequence ${score.consequence}`}>
+          <span className="text-[9px] font-bold uppercase tracking-wide text-slate-400 [writing-mode:vertical-rl] rotate-180">Likelihood</span>
+          <div>
+            <div className="grid grid-cols-5 gap-0.5">
+              {[5, 4, 3, 2, 1].flatMap((l) => [1, 2, 3, 4, 5].map((c) => {
+                const here = l === score.likelihood && c === score.consequence;
+                const cell = RISK_DEGREES[riskDegree(l * c)];
+                return <span key={`${l}-${c}`} data-testid={here ? "matrix-cell-active" : undefined} className={cn("flex h-6 w-6 items-center justify-center rounded text-[9px] font-bold sm:h-7 sm:w-7", here && "z-10 scale-125 shadow-lg ring-2 ring-slate-900")} style={{ background: cell.bg, color: cell.text, opacity: here ? 1 : 0.35 }}>{here ? l * c : ""}</span>;
+              }))}
+            </div>
+            <p className="mt-1 text-center text-[9px] font-bold uppercase tracking-wide text-slate-400">Consequence</p>
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-4 border-t border-slate-100">
+        {DEGREE_ORDER.map((name) => {
+          const band = RISK_DEGREES[name];
+          const active = name === score.degree;
+          return <span key={name} className={cn("px-1 py-1.5 text-center text-[10px] font-bold transition sm:text-[11px]", !active && "opacity-30")} style={{ background: band.bg, color: band.text }}>{band.th} {band.range}{active && <i className="fa-solid fa-caret-up ml-1" />}</span>;
+        })}
+      </div>
+    </div>
+  );
 }
 
 export default function RiskEntryCard({ entry, index, open, attempted, canRemove, processType, popularity, pastCustomItems, deptCounts, onChange, onOpen, onRemove, onDone }: Props) {
@@ -72,7 +127,7 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
           <span className="min-w-0 flex-1">
             <b className="block truncate text-sm text-slate-900">{entry.item || "ยังไม่ได้เลือกรายการความเสี่ยง"}</b>
             <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-              {entry.risk_type && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold">{entry.risk_type}</span>}
+              {entry.risk_type && <span className={cn("rounded-full px-2 py-0.5 font-semibold", riskTypeBadge(entry.risk_type))}>{entry.custom ? "ระบุเอง · " : ""}{entry.risk_type}</span>}
               {entry.impact_level && <span>ผลกระทบ {entry.impact_level}</span>}
               {entry.causing_department && <span>· {entry.causing_department}</span>}
               <ScoreBadge entry={entry} compact />
@@ -100,22 +155,22 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
         <section data-field="item" data-error={show("item") || show("risk_type") ? "true" : undefined}>
           <p className="mb-2 text-sm font-bold text-slate-800">รายการความเสี่ยง <span className="text-rose-500">*</span></p>
           {entry.item && !picking && !entry.custom ? (
-            <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-              <i className="fa-solid fa-circle-check mt-0.5 text-emerald-600" />
-              <div className="min-w-0 flex-1"><b className="block text-sm text-emerald-900">{entry.item}</b><span className="text-xs text-emerald-700">ประเภท {entry.risk_type} · ใช้ระดับผลกระทบ {entry.risk_type === "Clinic" ? "A–I" : "0–4"}</span></div>
-              <button type="button" onClick={() => setPicking(true)} className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100">เปลี่ยน</button>
+            <div data-testid="chosen-item" className={cn("flex items-start gap-3 rounded-xl border-2 p-3", RISK_TAB_THEME[entry.risk_type === "Non-clinic" ? "Non-clinic" : "Clinic"].chosen)}>
+              <i className={cn("fa-solid fa-circle-check mt-0.5", RISK_TAB_THEME[entry.risk_type === "Non-clinic" ? "Non-clinic" : "Clinic"].chosenIcon)} />
+              <div className="min-w-0 flex-1"><b className={cn("block text-sm", RISK_TAB_THEME[entry.risk_type === "Non-clinic" ? "Non-clinic" : "Clinic"].chosenText)}>{entry.item}</b><span className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-600"><span className={cn("rounded-full px-2 py-0.5 font-bold", riskTypeBadge(entry.risk_type))}>{entry.risk_type}</span>ใช้ระดับผลกระทบ {entry.risk_type === "Clinic" ? "A–I" : "0–4"}</span></div>
+              <button type="button" onClick={() => setPicking(true)} className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50">เปลี่ยน</button>
             </div>
           ) : (
-            <div className={cn("rounded-xl border bg-slate-50/70 p-3", show("item") || show("risk_type") ? "border-rose-300" : "border-slate-200")}>
+            <div className={cn("rounded-xl border-2 p-3 transition-colors", show("item") || show("risk_type") ? "border-rose-300 bg-rose-50/30" : query.trim() ? "border-slate-200 bg-slate-50/70" : RISK_TAB_THEME[tab].panel)}>
               <div className="relative">
                 <i className="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" />
                 <input data-testid="item-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="พิมพ์ค้นหารายการความเสี่ยง..." className="w-full border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-maroon-400 focus:ring-4 focus:ring-maroon-500/10" />
               </div>
               {!query.trim() && (
-                <div role="tablist" className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-slate-200/60 p-1">
+                <div role="tablist" className="mt-3 grid grid-cols-3 gap-2">
                   {([["Clinic", "fa-stethoscope", processType || "ทุกขั้นตอน"], ["Non-clinic", "fa-building", "ทั่วไป"], ["custom", "fa-pen", "ไม่มีในรายการ"]] as const).map(([id, icon, sub]) => (
-                    <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("rounded-lg px-2 py-2 text-center text-xs font-bold transition", tab === id ? "bg-white text-maroon-800 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
-                      <i className={cn("fa-solid mr-1.5", icon)} />{id === "custom" ? "ระบุเอง" : id}<span className="mt-0.5 block text-[10px] font-medium text-slate-400">{sub}</span>
+                    <button key={id} type="button" role="tab" data-testid={`tab-${id}`} aria-selected={tab === id} onClick={() => setTab(id)} className={cn("rounded-xl px-2 py-2 text-center text-xs font-bold transition", tab === id ? RISK_TAB_THEME[id].tabActive : RISK_TAB_THEME[id].tab)}>
+                      <i className={cn("fa-solid mb-0.5 block sm:mr-1.5 sm:inline", icon)} /><span className="whitespace-nowrap">{id === "custom" ? "ระบุเอง" : id}</span><span className={cn("mt-0.5 block text-[10px] font-medium", tab === id ? "text-white/85" : "opacity-70")}>{sub}</span>
                     </button>
                   ))}
                 </div>
@@ -125,7 +180,7 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
                   <input name="custom_item" value={entry.custom ? entry.item : ""} onChange={(event) => choose(event.target.value, true, entry.custom ? entry.risk_type : "")} placeholder="ระบุรายการความเสี่ยง" className="w-full border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-maroon-400 focus:ring-4 focus:ring-maroon-500/10" />
                   <div>
                     <p className="mb-1.5 text-xs font-bold text-slate-600">รายการนี้เป็นประเภท <span className="text-rose-500">*</span></p>
-                    <div className="grid grid-cols-2 gap-2">{(["Clinic", "Non-clinic"] as const).map((type) => <button key={type} type="button" onClick={() => choose(entry.custom ? entry.item : "", true, type)} className={cn("rounded-xl border-2 py-2.5 text-sm font-bold transition", entry.custom && entry.risk_type === type ? "border-maroon-500 bg-maroon-50 text-maroon-800" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300")}>{type}</button>)}</div>
+                    <div className="grid grid-cols-2 gap-2">{(["Clinic", "Non-clinic"] as const).map((type) => <button key={type} type="button" onClick={() => choose(entry.custom ? entry.item : "", true, type)} className={cn("rounded-xl py-2.5 text-sm font-bold transition", entry.custom && entry.risk_type === type ? RISK_TAB_THEME[type].tabActive : RISK_TAB_THEME[type].tab)}>{type}</button>)}</div>
                   </div>
                   {pastCustomItems.length > 0 && <div><p className="mb-1.5 text-[11px] font-semibold text-slate-500">เคยบันทึก:</p><div className="flex flex-wrap gap-1.5">{pastCustomItems.slice(0, 8).map((item) => <button key={item} type="button" onClick={() => choose(item, true, entry.custom ? entry.risk_type : "")} className="rounded-full bg-white px-2.5 py-1 text-xs text-slate-600 ring-1 ring-slate-200 hover:text-maroon-700 hover:ring-maroon-200">{item}</button>)}</div></div>}
                 </div>
@@ -134,10 +189,11 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
                   {options.length === 0 && <p className="py-6 text-center text-sm text-slate-400">ไม่พบรายการ ลองแท็บ “ระบุเอง”</p>}
                   {options.map(({ item, tag }) => {
                     const selected = !entry.custom && entry.item === item;
+                    const theme = RISK_TAB_THEME[riskTypeOfItem(item)];
                     return (
-                      <button key={item} type="button" role="radio" aria-checked={selected} onClick={() => choose(item, false)} className={cn("flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left text-sm transition", selected ? "border-maroon-400 bg-maroon-50 text-maroon-900" : "border-transparent bg-white text-slate-700 hover:border-slate-200")}>
-                        <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2", selected ? "border-maroon-600" : "border-slate-300")}>{selected && <span className="h-2 w-2 rounded-full bg-maroon-600" />}</span>
-                        <span className="min-w-0 flex-1 leading-snug">{item}{tag && <span className="mt-0.5 block text-[10px] font-semibold text-slate-400">{tag}</span>}</span>
+                      <button key={item} type="button" role="radio" aria-checked={selected} onClick={() => choose(item, false)} className={cn("flex w-full items-start gap-3 rounded-xl border-2 px-3 py-2.5 text-left text-sm transition", selected ? theme.selected : "border-transparent bg-white text-slate-700 hover:border-slate-200")}>
+                        <span className={cn("mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2", selected ? theme.dot.split(" ")[0] : "border-slate-300")}>{selected && <span className={cn("h-2 w-2 rounded-full", theme.dot.split(" ")[1])} />}</span>
+                        <span className="min-w-0 flex-1 leading-snug">{item}{tag && <span className={cn("mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold", theme.badge)}>{tag}</span>}</span>
                         {(popularity[item] || 0) > 0 && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{popularity[item]} ครั้ง</span>}
                       </button>
                     );
@@ -151,15 +207,11 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
         </section>
 
         {/* Details */}
-        <div className="grid gap-4 md:grid-cols-2">
-          {([["incident_details", "รายละเอียดอุบัติการณ์", "เกิดอะไรขึ้น ที่ไหน พบได้อย่างไร"], ["initial_response", "การแก้ไขเบื้องต้น (Correction)", "ทำอะไรไปแล้วทันทีเพื่อแก้ไขปัญหา"]] as const).map(([field, label, hint]) => (
-            <label key={field} data-field={field} data-error={show(field) ? "true" : undefined} className="block">
-              <span className="mb-1.5 block text-sm font-bold text-slate-800">{label} <span className="text-rose-500">*</span></span>
-              <textarea name={field} rows={3} value={entry[field]} onChange={(event) => set({ [field]: event.target.value })} placeholder={hint} className={cn("w-full resize-y border bg-white px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:ring-4 focus:ring-maroon-500/10", show(field) ? "border-rose-300" : "border-slate-200 focus:border-maroon-400")} />
-              <FieldError show={show(field)}>{`กรุณากรอก${label.replace(/ \(.*\)/, "")}`}</FieldError>
-            </label>
-          ))}
-        </div>
+        <label data-field="initial_response" data-error={show("initial_response") ? "true" : undefined} className="block">
+          <span className="mb-1.5 block text-sm font-bold text-slate-800">การแก้ไขเบื้องต้น (Correction) <span className="text-rose-500">*</span><span className="ml-2 text-xs font-medium text-slate-400">ของรายการความเสี่ยงนี้</span></span>
+          <textarea name="initial_response" rows={3} value={entry.initial_response} onChange={(event) => set({ initial_response: event.target.value })} placeholder="ทำอะไรไปแล้วทันทีเพื่อแก้ไขความเสี่ยงนี้" className={cn("w-full resize-y border bg-white px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:ring-4 focus:ring-maroon-500/10", show("initial_response") ? "border-rose-300" : "border-slate-200 focus:border-maroon-400")} />
+          <FieldError show={show("initial_response")}>กรุณากรอกการแก้ไขเบื้องต้น</FieldError>
+        </label>
 
         {/* Impact */}
         <section data-field="impact_level" data-error={show("impact_level") ? "true" : undefined}>
@@ -191,10 +243,12 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
             {LIKELIHOOD_LEVELS.map((level) => {
               const selected = entry.likelihood === String(level.value);
+              const color = likelihoodColor(level.value);
               return (
-                <button key={level.value} type="button" data-testid={`likelihood-${level.value}`} onClick={() => set({ likelihood: String(level.value) })} className={cn("flex items-center gap-3 rounded-xl border-2 px-3 py-2 text-left transition sm:flex-col sm:items-center sm:text-center", selected ? "border-maroon-600 bg-maroon-700 text-white shadow-md" : "border-slate-200 bg-white text-slate-700 hover:border-maroon-200")}>
+                <button key={level.value} type="button" data-testid={`likelihood-${level.value}`} aria-pressed={selected} onClick={() => set({ likelihood: String(level.value) })} style={{ backgroundColor: selected ? color.active : color.bg, opacity: entry.likelihood && !selected ? 0.55 : 1, textShadow: "0 1px 2px rgba(0,0,0,.25)" }} className={cn("flex items-center gap-3 rounded-xl px-3 py-2 text-left text-white transition hover:opacity-100 sm:flex-col sm:items-center sm:text-center", selected ? "scale-[1.03] shadow-lg ring-4 ring-slate-300" : "hover:scale-[1.02]")}>
                   <b className="text-lg leading-none">{level.value}</b>
-                  <span className="min-w-0"><span className="block text-xs font-bold">{level.label} · {level.th}</span><span className={cn("block text-[10px]", selected ? "text-maroon-100" : "text-slate-400")}>{level.rule}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-xs font-bold">{level.label} · {level.th}</span><span className="block text-[10px] text-white/90">{level.rule}</span></span>
+                  {selected && <i className="fa-solid fa-check text-xs" />}
                 </button>
               );
             })}
@@ -202,10 +256,7 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
           <FieldError show={show("likelihood")}>กรุณาเลือกโอกาสเกิดซ้ำ</FieldError>
         </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3">
-          <span className="text-sm font-bold text-slate-700">คะแนนความเสี่ยงสุทธิ (L × C)</span>
-          <span className="flex items-center gap-2"><ScoreBadge entry={entry} />{score && <span className="hidden text-xs text-slate-500 md:inline">{RISK_DEGREES[score.degree].meaning}</span>}</span>
-        </div>
+        <ScorePanel entry={entry} />
 
         {/* Department */}
         <section data-field="causing_department" data-error={show("causing_department") ? "true" : undefined}>
