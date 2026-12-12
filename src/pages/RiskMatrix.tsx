@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Swal from 'sweetalert2';
+import { Link } from 'react-router-dom';
 import { fetchIncidents, updateIncident, IncidentRecord } from '../lib/dataApi';
 import { cn } from '../lib/utils';
 import { PageSkeleton } from '../components/Skeleton';
@@ -18,9 +19,43 @@ function DegreeChip({ degree }: { degree: RiskDegree }) {
 
 type Cell = { l: number; c: number } | null;
 
-function MatrixGrid({ assessments, selectedCell, onSelect, maxDots = 40 }: { assessments: IncidentAssessment[]; selectedCell?: Cell; onSelect?: (cell: Cell) => void; maxDots?: number }) {
+/** Criteria shown when hovering a matrix cell. */
+function CellTooltip({ l, c, count }: { l: number; c: number; count: number }) {
+  const likelihood = LIKELIHOOD_LEVELS[l - 1];
+  const consequence = CONSEQUENCE_LEVELS[c - 1];
+  const score = l * c;
+  const degreeKey = riskDegree(score);
+  const degree = RISK_DEGREES[degreeKey];
+  const position = cn(
+    'pointer-events-none invisible absolute z-30 w-80 rounded-xl bg-slate-900 p-4 text-left text-xs leading-5 text-slate-200 opacity-0 shadow-2xl transition duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100',
+    c >= 3 ? 'top-full mt-2' : 'bottom-full mb-2',
+    l === 1 ? 'left-0' : l === 5 ? 'right-0' : 'left-1/2 -translate-x-1/2',
+  );
+  return <span role="tooltip" className={position}>
+    <span className="mb-3 flex items-center justify-between gap-2">
+      <span className="text-sm font-bold text-white">L{l} × C{c} = {score}</span>
+      <span className="rounded-md px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: degree.bg, color: degree.text }}>{degree.th} ({degreeKey})</span>
+    </span>
+    <span className="block border-t border-white/10 pt-2">
+      <span className="block font-bold text-white">Likelihood {l} = {likelihood.label}</span>
+      <span className="block">{likelihood.th} · {likelihood.rule}</span>
+    </span>
+    <span className="mt-2 block border-t border-white/10 pt-2">
+      <span className="block font-bold text-white">Consequence {c} = {consequence.label}</span>
+      <span className="block">ด้าน Clinic: Score {consequence.clinic}</span>
+      <span className="block">ด้าน Non-clinic: {consequence.nonClinicText} (Score {consequence.nonClinic})</span>
+    </span>
+    <span className="mt-2 block border-t border-white/10 pt-2">
+      <span className="block font-bold text-white">ระดับ{degree.th} · คะแนน {degree.range}</span>
+      <span className="block">{degree.meaning}</span>
+    </span>
+    <span className="mt-3 block rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold text-white">{count ? `${count} เหตุการณ์ · คลิกเพื่อดูรายการ` : 'ยังไม่มีเหตุการณ์ในช่องนี้'}</span>
+  </span>;
+}
+
+function MatrixGrid({ assessments, onOpen, interactive = true }: { assessments: IncidentAssessment[]; onOpen?: (cell: { l: number; c: number }) => void; interactive?: boolean }) {
   const cellItems = (l: number, c: number) => assessments.filter(a => a.likelihood === l && a.consequence === c);
-  return <div className="overflow-x-auto overflow-y-hidden pb-1">
+  return <div className={cn('pb-1', interactive ? 'overflow-x-auto overflow-y-hidden md:overflow-visible' : 'overflow-visible')}>
     <div className="min-w-[560px]">
       <div className="flex">
         <div className="flex w-8 shrink-0 items-center justify-center"><span className="whitespace-nowrap text-xs font-bold text-slate-500" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>Consequence (ความรุนแรง)</span></div>
@@ -30,17 +65,16 @@ function MatrixGrid({ assessments, selectedCell, onSelect, maxDots = 40 }: { ass
             {[1, 2, 3, 4, 5].map(l => {
               const score = l * c;
               const degree = RISK_DEGREES[riskDegree(score)];
-              const items = cellItems(l, c);
-              const active = selectedCell?.l === l && selectedCell?.c === c;
-              return <button key={l} type="button" onClick={() => onSelect?.(active ? null : { l, c })} title={`Likelihood ${l} × Consequence ${c} = ${score} (${items.length} เหตุการณ์)`}
-                className={cn('relative m-0.5 flex h-28 min-w-0 flex-1 items-center justify-center rounded-lg transition focus:outline-none', onSelect && 'focus:ring-4 focus:ring-slate-300', active ? 'z-10 ring-4 ring-slate-900' : onSelect && 'hover:brightness-95', selectedCell && !active && 'opacity-50')}
+              const count = cellItems(l, c).length;
+              return <button key={l} type="button" onClick={() => count && onOpen?.({ l, c })} aria-label={`Likelihood ${l} × Consequence ${c} = ${score}, ${count} เหตุการณ์`}
+                className={cn('group relative m-0.5 flex h-28 min-w-0 flex-1 flex-col items-center justify-center rounded-lg transition focus:outline-none hover:z-20 focus-visible:z-20', interactive && 'hover:brightness-95 focus-visible:ring-4 focus-visible:ring-slate-900', interactive && count ? 'cursor-pointer' : 'cursor-default')}
                 style={{ backgroundColor: degree.bg, color: degree.text }}>
                 <span className="absolute left-2 top-1.5 text-sm font-bold opacity-80">{score}</span>
-                {items.length > 0 && <span className="absolute right-2 top-1.5 rounded-md bg-white/90 px-1.5 text-xs font-bold text-slate-900">{items.length} เหตุการณ์</span>}
-                {items.length > 0 && <span className="mt-5 flex max-w-full flex-wrap items-center justify-center gap-1 px-2">
-                  {items.slice(0, maxDots).map(a => <span key={a.incident.id} title={`${String(a.incident.incident_date).slice(0, 10)} · ${a.item} · L${a.likelihood} × C${a.consequence} = ${a.score}`} className="h-3.5 w-3.5 rounded-full border-2 border-white bg-slate-900 shadow-sm" />)}
-                  {items.length > maxDots && <span className="text-xs font-bold">+{items.length - maxDots}</span>}
-                </span>}
+                {count > 0 && <>
+                  <span className="text-4xl font-bold leading-none">{count}</span>
+                  <span className="mt-1 text-xs font-semibold opacity-90">เหตุการณ์</span>
+                </>}
+                {interactive && <CellTooltip l={l} c={c} count={count} />}
               </button>;
             })}
           </div>)}
@@ -54,13 +88,40 @@ function MatrixGrid({ assessments, selectedCell, onSelect, maxDots = 40 }: { ass
   </div>;
 }
 
-function EventsTable({ rows, emptyText }: { rows: IncidentAssessment[]; emptyText: string }) {
+/** Window listing every event in one matrix cell. */
+function CellEventsModal({ cell, rows, onClose }: { cell: { l: number; c: number }; rows: IncidentAssessment[]; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const score = cell.l * cell.c;
+  const degreeKey = riskDegree(score);
+  const degree = RISK_DEGREES[degreeKey];
+  return <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-6" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-labelledby="cell-modal-title" onClick={event => event.stopPropagation()} className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+      <div className="flex items-start justify-between gap-4 px-5 py-4" style={{ backgroundColor: degree.bg, color: degree.text }}>
+        <div>
+          <p className="text-xs font-bold opacity-80">Likelihood {cell.l} ({LIKELIHOOD_LEVELS[cell.l - 1].label}) × Consequence {cell.c} ({CONSEQUENCE_LEVELS[cell.c - 1].label})</p>
+          <h3 id="cell-modal-title" className="mt-1 text-xl font-bold">คะแนน {score} · {degree.th} ({degreeKey}) · {rows.length} เหตุการณ์</h3>
+          <p className="mt-1 text-xs opacity-90">{degree.meaning}</p>
+        </div>
+        <button onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-slate-700 hover:bg-white" aria-label="ปิด"><i className="fa-solid fa-xmark" /></button>
+      </div>
+      <div className="overflow-auto px-5 pb-5">
+        <EventsTable rows={rows} emptyText="ไม่มีเหตุการณ์ในช่องนี้" linkItems />
+      </div>
+    </div>
+  </div>;
+}
+
+function EventsTable({ rows, emptyText, linkItems = false }: { rows: IncidentAssessment[]; emptyText: string; linkItems?: boolean }) {
   return <table className="w-full text-left text-sm">
     <thead className="sticky top-0 bg-white text-[11px] uppercase tracking-wide text-slate-400"><tr><th className="py-2 pr-2">วันที่</th><th className="px-2">รายการความเสี่ยง</th><th className="px-2">ประเภท / ขั้นตอน / กลุ่ม</th><th className="px-2 text-center">ระดับผลกระทบ</th><th className="px-2 text-center">L</th><th className="px-2 text-center">C</th><th className="px-2 text-center">คะแนน</th><th className="pl-2">ระดับความเสี่ยง</th></tr></thead>
     <tbody className="divide-y divide-slate-100">
       {rows.map(a => <tr key={a.incident.id} data-pdf-break className="align-top">
         <td className="whitespace-nowrap py-3 pr-2 text-xs text-slate-600">{String(a.incident.incident_date).slice(0, 10)}</td>
-        <td className="px-2 py-3 font-medium text-slate-800">{a.item}</td>
+        <td className="px-2 py-3 font-medium text-slate-800">{linkItems ? <Link to={`/incident/${a.incident.id}`} className="text-maroon-800 hover:underline">{a.item} <i className="fa-solid fa-arrow-up-right-from-square ml-1 text-[10px]" /></Link> : a.item}</td>
         <td className="px-2 py-3 text-xs text-slate-500">{[a.incident.risk_type, a.incident.process_type, a.incident.group_type].filter(Boolean).join(' · ')}</td>
         <td className="px-2 py-3 text-center text-slate-600">{a.incident.impact_level || '-'}</td>
         <td className="px-2 py-3 text-center text-slate-600" title={LIKELIHOOD_LEVELS[a.likelihood! - 1].label}>{a.likelihood}</td>
@@ -86,7 +147,7 @@ export default function RiskMatrix() {
   const [riskType, setRiskType] = useState('all');
   const [processType, setProcessType] = useState('all');
   const [groupType, setGroupType] = useState('all');
-  const [selectedCell, setSelectedCell] = useState<Cell>(null);
+  const [openCell, setOpenCell] = useState<Cell>(null);
   const [showCriteria, setShowCriteria] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null);
@@ -130,9 +191,7 @@ export default function RiskMatrix() {
     }
   };
 
-  useEffect(() => setSelectedCell(null), [fiscalYear, mode, periodIndex, riskType, processType, groupType]);
 
-  const listed = selectedCell ? assessments.filter(a => a.likelihood === selectedCell.l && a.consequence === selectedCell.c) : assessments;
   const degreeCounts = DEGREE_ORDER.map(degree => ({ degree, count: assessments.filter(a => a.degree === degree).length }));
 
   const filterLabel = [periodLabel, riskType !== 'all' && riskType, processType !== 'all' && processType, groupType !== 'all' && groupType].filter(Boolean).join(' · ');
@@ -205,26 +264,25 @@ export default function RiskMatrix() {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-bold text-slate-900">แผนผังประเมินความเสี่ยง (Risk Assessment Matrix)</h3>
-          <p className="mt-1 text-xs text-slate-500">จุด 1 จุด = 1 เหตุการณ์ พล็อตตาม L × C ของเหตุการณ์นั้น · ตัวเลขมุมซ้าย = คะแนนความเสี่ยง · คลิกช่องเพื่อดูรายการ</p>
+          <p className="mt-1 text-xs text-slate-500">ตัวเลขกลางช่อง = จำนวนเหตุการณ์ที่มี L × C ตรงกับช่องนั้น · ตัวเลขมุมซ้าย = คะแนนความเสี่ยง · ชี้เมาส์ที่ช่องเพื่อดูเกณฑ์ · คลิกช่องเพื่อดูรายการเหตุการณ์</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => handleExport('pdf')} disabled={exporting !== null} className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"><i className={exporting === 'pdf' ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-file-pdf'} />Export PDF</button>
           <button onClick={() => handleExport('excel')} disabled={exporting !== null} className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"><i className={exporting === 'excel' ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-file-excel'} />Export Excel</button>
         </div>
       </div>
-      <MatrixGrid assessments={assessments} selectedCell={selectedCell} onSelect={setSelectedCell} />
+      <MatrixGrid assessments={assessments} onOpen={setOpenCell} />
     </section>
 
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="font-bold text-slate-900">เหตุการณ์ {selectedCell ? `(L${selectedCell.l} × C${selectedCell.c} = ${selectedCell.l * selectedCell.c})` : 'เรียงตามคะแนนสุทธิ'}</h3>
-          <p className="mt-1 text-xs text-slate-500">{listed.length} เหตุการณ์</p>
+          <h3 className="font-bold text-slate-900">เหตุการณ์ทั้งหมด เรียงตามคะแนนสุทธิ</h3>
+          <p className="mt-1 text-xs text-slate-500">{assessments.length} เหตุการณ์</p>
         </div>
-        {selectedCell && <button onClick={() => setSelectedCell(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-50">แสดงทั้งหมด</button>}
       </div>
       <div className="mt-4 max-h-[560px] overflow-auto">
-        <EventsTable rows={listed} emptyText={isFuture ? 'ช่วงเวลานี้ยังมาไม่ถึง' : filtered.length ? 'ยังไม่มีเหตุการณ์ที่ประเมินโอกาสเกิดซ้ำในช่วงเวลานี้' : 'ไม่มีข้อมูลในช่วงเวลาที่เลือก'} />
+        <EventsTable rows={assessments} emptyText={isFuture ? 'ช่วงเวลานี้ยังมาไม่ถึง' : filtered.length ? 'ยังไม่มีเหตุการณ์ที่ประเมินโอกาสเกิดซ้ำในช่วงเวลานี้' : 'ไม่มีข้อมูลในช่วงเวลาที่เลือก'} />
       </div>
     </section>
 
@@ -275,6 +333,8 @@ export default function RiskMatrix() {
         </div>
       </div>}
     </section>
+    {openCell && <CellEventsModal cell={openCell} rows={assessments.filter(a => a.likelihood === openCell.l && a.consequence === openCell.c)} onClose={() => setOpenCell(null)} />}
+
     {exporting === 'pdf' && <div aria-hidden="true" style={{ position: 'fixed', left: -20000, top: 0, width: 1400 }}>
       <div ref={reportRef} className="space-y-6 bg-white p-10 text-slate-900">
         <div data-pdf-break className="border-b border-slate-200 pb-4">
@@ -285,7 +345,7 @@ export default function RiskMatrix() {
         <div data-pdf-break className="grid grid-cols-4 gap-3">
           {degreeCounts.map(({ degree, count }) => <div key={degree} className="rounded-xl p-4" style={{ backgroundColor: RISK_DEGREES[degree].bg, color: RISK_DEGREES[degree].text }}><p className="text-sm font-bold">{RISK_DEGREES[degree].th} ({degree}) · คะแนน {RISK_DEGREES[degree].range}</p><p className="text-3xl font-bold">{count} <span className="text-sm">เหตุการณ์</span></p></div>)}
         </div>
-        <div data-pdf-break><MatrixGrid assessments={assessments} maxDots={60} /></div>
+        <div data-pdf-break><MatrixGrid assessments={assessments} interactive={false} /></div>
         <div>
           <h2 data-pdf-break className="mb-2 text-lg font-bold">รายการเหตุการณ์ (เรียงตามคะแนนสุทธิ)</h2>
           <EventsTable rows={assessments} emptyText="ไม่มีเหตุการณ์ที่ประเมินแล้วในช่วงเวลานี้" />
