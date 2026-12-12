@@ -7,7 +7,7 @@ const SHEET_ID = process.env.GOOGLE_SHEET_ID;
 const INCIDENT_RANGE = 'Incidents!A:AE';
 const HISTORY_RANGE = "'Edit History'!A:E";
 const SETTINGS_RANGE = 'Settings!A:B';
-const DEFAULT_SETTINGS = { enabled: true, notifyNearMiss: true, notifyMiss: true, notifyNoHarm: false, dailyReminder: true, notifyEmptyDay: true, reminderTime: '08:00' };
+const DEFAULT_SETTINGS = { enabled: true, notifyNearMiss: true, notifyMiss: true, notifyNoHarm: false, dailyReminder: true, notifyEmptyDay: true, reminderTime: '08:00', weeklySummary: true };
 
 type Row = Record<string, any>;
 
