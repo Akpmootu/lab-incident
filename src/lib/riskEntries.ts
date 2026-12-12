@@ -149,3 +149,10 @@ export function eventMessage(header: EventHeader, entries: RiskEntry[]): string 
   });
   return `🚨 <b>บันทึกอุบัติการณ์ใหม่</b> (${header.group_type})\n• 📅 ${date} · ${header.process_type}\n• 👤 ผู้รับผิดชอบ: ${escapeHtml(header.responsible_person)}\n\n<b>รายการความเสี่ยง ${entries.length} รายการ</b>\n${lines.join('\n')}`;
 }
+
+/** Impact button colours: green (mildest) to red (most severe) across the entry's scale, as in the old form. */
+export function impactColor(level: string, riskType: RiskType): { bg: string; active: string } {
+  const scale = IMPACT_LEVELS[riskType];
+  const hue = Math.round((1 - Math.max(0, scale.indexOf(level)) / (scale.length - 1)) * 120);
+  return { bg: `hsl(${hue}, 80%, 45%)`, active: `hsl(${hue}, 80%, 35%)` };
+}

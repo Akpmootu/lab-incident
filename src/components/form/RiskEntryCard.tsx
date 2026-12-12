@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { cn } from "../../lib/utils";
 import { CONSEQUENCE_LEVELS, LIKELIHOOD_LEVELS, RISK_DEGREES, consequenceFromImpact } from "../../lib/riskMatrix";
-import { DEPARTMENTS, IMPACT_LEVELS, RISK_ITEMS, entryErrors, entryScore, setEntryItem, type RiskEntry, type RiskType } from "../../lib/riskEntries";
+import { DEPARTMENTS, IMPACT_LEVELS, RISK_ITEMS, entryErrors, entryScore, impactColor, setEntryItem, type RiskEntry, type RiskType } from "../../lib/riskEntries";
 
 type Tab = RiskType | "custom";
 
@@ -170,11 +170,13 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
                 const c = consequenceFromImpact(level) || 1;
                 const info = CONSEQUENCE_LEVELS[c - 1];
                 const selected = entry.impact_level === level;
+                const color = impactColor(level, entry.risk_type as RiskType);
                 return (
-                  <button key={level} type="button" data-testid={`impact-${level}`} onClick={() => set({ impact_level: level })} title={`${info.label} (C${c})`} className={cn("rounded-xl border-2 px-2 py-2 text-center transition", selected ? "border-maroon-600 bg-maroon-700 text-white shadow-md" : "border-slate-200 bg-white text-slate-700 hover:border-maroon-200")}>
+                  <button key={level} type="button" data-testid={`impact-${level}`} aria-pressed={selected} onClick={() => set({ impact_level: level })} title={`${info.label} (C${c})`} style={{ backgroundColor: selected ? color.active : color.bg, opacity: entry.impact_level && !selected ? 0.55 : 1, textShadow: "0 1px 2px rgba(0,0,0,.25)" }} className={cn("rounded-xl px-2 py-2 text-center text-white transition hover:opacity-100", selected ? "scale-105 shadow-lg ring-4 ring-slate-300" : "hover:scale-[1.03]")}>
                     <b className="block text-lg leading-none">{level}</b>
-                    <span className={cn("mt-1 block text-[10px] font-semibold", selected ? "text-maroon-100" : "text-slate-400")}>{info.label}</span>
-                    {entry.risk_type === "Non-clinic" && <span className={cn("mt-1 block text-[10px] leading-snug", selected ? "text-white/90" : "text-slate-500")}>{info.nonClinicText}</span>}
+                    <span className="mt-1 block text-[10px] font-semibold text-white/90">{info.label}</span>
+                    {entry.risk_type === "Non-clinic" && <span className="mt-1 block text-[10px] leading-snug text-white">{info.nonClinicText}</span>}
+                    {selected && <i className="fa-solid fa-check mt-1 block text-xs" />}
                   </button>
                 );
               })}

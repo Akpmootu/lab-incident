@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyEntry, setEntryItem, entryErrors, headerErrors, entryScore, buildRows, riskTypeOfItem, eventMessage, type EventHeader } from '../../src/lib/riskEntries.ts';
+import { emptyEntry, impactColor, setEntryItem, entryErrors, headerErrors, entryScore, buildRows, riskTypeOfItem, eventMessage, type EventHeader } from '../../src/lib/riskEntries.ts';
 
 const header: EventHeader = { incident_date: '2026-12-10', group_type: 'Near Miss', process_type: 'Analytical', responsible_person: 'วัลดี สังแก้ว' };
 const filled = (item: string, custom = false, customType?: 'Clinic' | 'Non-clinic') => ({
@@ -66,4 +66,14 @@ test('eventMessage lists each entry with its score', () => {
   assert.match(msg, /สิ่งส่งตรวจ Hemolysis/);
   assert.match(msg, /12/);
   assert.match(msg, /Near Miss/);
+});
+
+test('impactColor grades the scale from green (mild) to red (severe), like the old form', () => {
+  const hue = (c: string) => Number(/hsl\((\d+(?:\.\d+)?)/.exec(c)![1]);
+  assert.equal(hue(impactColor('A', 'Clinic').bg), 120);
+  assert.equal(hue(impactColor('I', 'Clinic').bg), 0);
+  assert.equal(hue(impactColor('E', 'Clinic').bg), 60);
+  assert.equal(hue(impactColor('0', 'Non-clinic').bg), 120);
+  assert.equal(hue(impactColor('4', 'Non-clinic').bg), 0);
+  assert.ok(impactColor('A', 'Clinic').active.includes('35%'));
 });
