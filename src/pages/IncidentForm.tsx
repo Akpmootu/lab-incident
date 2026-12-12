@@ -5,31 +5,6 @@ import { createIncident, fetchIncidentPopularity, fetchNotificationSettings } fr
 import { cn } from "../lib/utils";
 import { CONSEQUENCE_LEVELS, LIKELIHOOD_LEVELS, RISK_DEGREES, consequenceFromImpact, riskDegree } from "../lib/riskMatrix";
 
-const RISK_TYPES = [
-  {
-    id: "Clinic",
-    label: "Clinic",
-    description: "ความเสี่ยงที่เกี่ยวข้องกับการดูแลรักษาผู้ป่วยโดยตรง",
-    icon: "fa-solid fa-stethoscope",
-    color: "text-maroon-600",
-    bg: "bg-maroon-50",
-    border: "border-maroon-200",
-    activeBorder: "border-maroon-500",
-    activeBg: "bg-maroon-50/50",
-  },
-  {
-    id: "Non-clinic",
-    label: "Non-clinic",
-    description: "ความเสี่ยงทั่วไปที่ไม่เกี่ยวกับการรักษาผู้ป่วยโดยตรง",
-    icon: "fa-solid fa-building",
-    color: "text-maroon-600",
-    bg: "bg-maroon-50",
-    border: "border-maroon-200",
-    activeBorder: "border-maroon-500",
-    activeBg: "bg-maroon-50/50",
-  },
-];
-
 const PROCESS_TYPES = [
   { id: "Pre-analytical", label: "Pre-analytical", icon: "fa-solid fa-vial" },
   { id: "Analytical", label: "Analytical", icon: "fa-solid fa-microscope" },
@@ -88,8 +63,8 @@ const RISK_ITEMS = {
 const IMPACT_LEVELS_CLINIC = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
 const IMPACT_LEVELS_NON_CLINIC = ["0", "1", "2", "3", "4"];
 const STEP_META = [
-  { num: 1, label: "ประเภทเหตุการณ์", description: "เลือกกลุ่ม ขั้นตอน และประเภทความเสี่ยง" },
-  { num: 2, label: "รายการความเสี่ยง", description: "เลือกเหตุการณ์ที่ตรงกับบริบท" },
+  { num: 1, label: "ประเภทเหตุการณ์", description: "ระบุวันที่ ประเภทกลุ่ม และขั้นตอนอุบัติการณ์" },
+  { num: 2, label: "รายการความเสี่ยง", description: "เลือกได้มากกว่า 1 รายการ ประเภท Clinic/Non-clinic กำหนดจากรายการที่เลือก" },
   { num: 3, label: "รายละเอียด", description: "เล่าเหตุการณ์และการแก้ไขเบื้องต้น" },
   { num: 4, label: "ระดับผลกระทบ", description: "ประเมินความรุนแรงและแนวทางป้องกัน" },
   { num: 5, label: "ผู้รับผิดชอบ", description: "มอบหมายหน่วยงานและผู้ดูแล" },
@@ -106,7 +81,6 @@ export default function IncidentForm() {
   const [inlineError, setInlineError] = useState("");
   const [riskItemSearch, setRiskItemSearch] = useState("");
   const [riskTab, setRiskTab] = useState<"Clinic" | "Non-clinic" | "custom">("Clinic");
-  const [riskTypeAutoSwitched, setRiskTypeAutoSwitched] = useState(false);
   const [riskItemPopularity, setRiskItemPopularity] = useState<
     Record<string, number>
   >({});
@@ -125,6 +99,7 @@ export default function IncidentForm() {
     process_type: "",
     risk_items: [] as string[],
     other_risk_item: "",
+    other_risk_type: "" as "" | "Clinic" | "Non-clinic",
     incident_details: "",
     initial_response: "",
     impact_level: "",
@@ -152,8 +127,7 @@ export default function IncidentForm() {
 
   useEffect(() => {
     if (step !== 2) return;
-    setRiskTab(formData.other_risk_item ? "custom" : formData.risk_type === "Non-clinic" ? "Non-clinic" : "Clinic");
-    setRiskTypeAutoSwitched(false);
+    setRiskTab("Clinic");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
@@ -211,16 +185,26 @@ export default function IncidentForm() {
     setInlineError("");
   };
 
-  const handleRadioChange = (item: string) => {
-    setFormData((prev) => ({
-      ...prev,
-      risk_items: [item],
-      other_risk_item: "",
-    }));
-    if (errors.risk_items) {
-      setErrors((prev) => ({ ...prev, risk_items: false }));
-    }
+  /** Clinic when any selected item is Clinic, otherwise Non-clinic; "" when nothing is selected. */
+  const deriveRiskType = (items: string[], other: string, otherType: string) => {
+    const types = new Set<string>(items.map((item) => (RISK_ITEMS["Non-clinic"].includes(item) ? "Non-clinic" : "Clinic")));
+    if (other.trim() && otherType) types.add(otherType);
+    return types.has("Clinic") ? "Clinic" : types.has("Non-clinic") ? "Non-clinic" : "";
   };
+
+  /** Applies a change to the risk selection, re-deriving the risk type and clearing an impact level from the other scale. */
+  const updateRiskSelection = (change: Partial<{ risk_items: string[]; other_risk_item: string; other_risk_type: "" | "Clinic" | "Non-clinic" }>) => {
+    setFormData((prev) => {
+      const next = { ...prev, ...change };
+      const riskType = deriveRiskType(next.risk_items, next.other_risk_item, next.other_risk_type);
+      return { ...next, risk_type: riskType, impact_level: riskType === prev.risk_type ? prev.impact_level : "" };
+    });
+    if (errors.risk_items || errors.other_risk_type) setErrors((prev) => ({ ...prev, risk_items: false, other_risk_type: false }));
+    setInlineError("");
+  };
+
+  const toggleRiskItem = (item: string) =>
+    updateRiskSelection({ risk_items: formData.risk_items.includes(item) ? formData.risk_items.filter((i) => i !== item) : [...formData.risk_items, item] });
 
   const validateStep = () => {
     const newErrors: Record<string, boolean> = {};
@@ -230,10 +214,11 @@ export default function IncidentForm() {
       if (!formData.incident_date) newErrors.incident_date = true;
       if (!formData.group_type) newErrors.group_type = true;
       if (!formData.process_type) newErrors.process_type = true;
-      if (!formData.risk_type) newErrors.risk_type = true;
     } else if (step === 2) {
-      if (formData.risk_items.length === 0 && !formData.other_risk_item)
+      if (formData.risk_items.length === 0 && !formData.other_risk_item.trim())
         newErrors.risk_items = true;
+      if (formData.other_risk_item.trim() && !formData.other_risk_type)
+        newErrors.other_risk_type = true;
       if (formData.other_risk_item && formData.risk_items.length > 0) {
         // If they typed in "other", we should probably clear the predefined selection, but we handle that in UI
       }
@@ -261,8 +246,8 @@ export default function IncidentForm() {
   };
 
   const missingForStep = (stepNumber: number) => {
-    if (stepNumber === 1) return [!formData.incident_date, !formData.group_type, !formData.process_type, !formData.risk_type].filter(Boolean).length;
-    if (stepNumber === 2) return [formData.risk_items.length === 0 && !formData.other_risk_item].filter(Boolean).length;
+    if (stepNumber === 1) return [!formData.incident_date, !formData.group_type, !formData.process_type].filter(Boolean).length;
+    if (stepNumber === 2) return [formData.risk_items.length === 0 && !formData.other_risk_item.trim(), Boolean(formData.other_risk_item.trim()) && !formData.other_risk_type].filter(Boolean).length;
     if (stepNumber === 3) return [!formData.incident_details, !formData.initial_response].filter(Boolean).length;
     if (stepNumber === 4) return [!formData.impact_level, !formData.likelihood, !formData.guideline].filter(Boolean).length;
     if (stepNumber === 5) return [!formData.responsible_person, !formData.causing_department].filter(Boolean).length;
@@ -280,7 +265,7 @@ export default function IncidentForm() {
     setNotificationStatus("idle");
     setSaveStatus("idle");
     setInlineError("");
-    setFormData({ incident_date: new Date().toISOString().split("T")[0], risk_type: "", process_type: "", risk_items: [], other_risk_item: "", incident_details: "", initial_response: "", impact_level: "", likelihood: "", group_type: "", guideline: "", responsible_person: "", causing_department: "", resolution_status: "Open" });
+    setFormData({ incident_date: new Date().toISOString().split("T")[0], risk_type: "", process_type: "", risk_items: [], other_risk_item: "", other_risk_type: "", incident_details: "", initial_response: "", impact_level: "", likelihood: "", group_type: "", guideline: "", responsible_person: "", causing_department: "", resolution_status: "Open" });
     setStep(1);
     setRiskItemSearch("");
   };
@@ -388,13 +373,6 @@ export default function IncidentForm() {
     return pool.filter((entry) => entry.item.toLowerCase().includes(query)).sort((a, b) => (riskItemPopularity[b.item] || 0) - (riskItemPopularity[a.item] || 0));
   };
 
-  const selectRiskItem = (item: string, riskType: "Clinic" | "Non-clinic") => {
-    handleRadioChange(item);
-    if (riskType !== formData.risk_type) {
-      setFormData((prev) => ({ ...prev, risk_type: riskType, impact_level: "" }));
-      setRiskTypeAutoSwitched(true);
-    }
-  };
 
 
   const renderStepIndicator = () => (
@@ -574,64 +552,6 @@ export default function IncidentForm() {
                   )}
                 </div>
 
-                <div className="space-y-3">
-                  <label className="block text-sm font-bold text-slate-700">
-                    3. ประเภทความเสี่ยง <span className="text-red-500">*</span>
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {RISK_TYPES.map((type) => (
-                      <button
-                        key={type.id}
-                        onClick={() => {
-                          if (formData.risk_type !== type.id) setFormData((prev) => ({ ...prev, impact_level: "" }));
-                          handleInputChange("risk_type", type.id);
-                        }}
-                        className={cn(
-                          "relative flex flex-col gap-3 p-5 rounded-2xl border-2 transition-all duration-200 text-left group overflow-hidden",
-                          formData.risk_type === type.id
-                            ? `${type.activeBorder} ${type.activeBg} shadow-md`
-                            : cn(
-                                "border-slate-200 hover:border-slate-300 hover:bg-slate-50",
-                                errors.risk_type && "border-red-300 shake",
-                              ),
-                        )}
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <div
-                            className={cn(
-                              "w-12 h-12 rounded-xl flex items-center justify-center text-xl shadow-sm transition-transform group-hover:scale-110",
-                              type.bg,
-                              type.color,
-                            )}
-                          >
-                            <i className={type.icon}></i>
-                          </div>
-                          <div className={cn(
-                            "w-6 h-6 rounded-full border-2 flex items-center justify-center transition-colors",
-                            formData.risk_type === type.id ? type.activeBorder : "border-slate-300"
-                          )}>
-                            {formData.risk_type === type.id && (
-                              <div className={cn("w-3 h-3 rounded-full", type.bg.replace('50/50', '500').replace('50', '500'))}></div>
-                            )}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="font-bold text-slate-800 text-lg mb-1">
-                            {type.label}
-                          </div>
-                          <div className="text-sm text-slate-500 leading-relaxed">
-                            {type.description}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                  {errors.risk_type && (
-                    <p className="text-red-500 text-xs font-medium flex items-center gap-1">
-                      <i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกประเภทความเสี่ยง
-                    </p>
-                  )}
-                </div>
 
               </div>
             )}
@@ -641,11 +561,14 @@ export default function IncidentForm() {
               const searching = riskItemSearch.trim().length > 0;
               const tabItems = sortAndSearch(riskTab === "Non-clinic" ? RISK_ITEMS["Non-clinic"] : clinicTabItems);
               const topUsed = new Set(tabItems.filter((item) => (riskItemPopularity[item] || 0) > 0).slice(0, 3));
-              const selected = formData.risk_items[0] || formData.other_risk_item;
+              const selectedCount = formData.risk_items.length + (formData.other_risk_item.trim() ? 1 : 0);
+              const clinicSelected = formData.risk_items.filter((item) => !RISK_ITEMS["Non-clinic"].includes(item)).length + (formData.other_risk_item.trim() && formData.other_risk_type === "Clinic" ? 1 : 0);
+              const nonClinicSelected = formData.risk_items.filter((item) => RISK_ITEMS["Non-clinic"].includes(item)).length + (formData.other_risk_item.trim() && formData.other_risk_type === "Non-clinic" ? 1 : 0);
+              const mixed = clinicSelected > 0 && nonClinicSelected > 0;
               const tabs = [
-                { id: "Clinic" as const, label: "Clinic", sub: formData.process_type || "ทุกขั้นตอน", icon: "fa-solid fa-stethoscope", count: clinicTabItems.length },
-                { id: "Non-clinic" as const, label: "Non-clinic", sub: "ทั่วไป", icon: "fa-solid fa-building", count: RISK_ITEMS["Non-clinic"].length },
-                { id: "custom" as const, label: "ระบุเอง", sub: "ไม่มีในรายการ", icon: "fa-solid fa-pen", count: null },
+                { id: "Clinic" as const, label: "Clinic", sub: formData.process_type || "ทุกขั้นตอน", icon: "fa-solid fa-stethoscope", count: clinicTabItems.length, picked: formData.risk_items.filter((item) => clinicTabItems.includes(item)).length },
+                { id: "Non-clinic" as const, label: "Non-clinic", sub: "ทั่วไป", icon: "fa-solid fa-building", count: RISK_ITEMS["Non-clinic"].length, picked: formData.risk_items.filter((item) => RISK_ITEMS["Non-clinic"].includes(item)).length },
+                { id: "custom" as const, label: "ระบุเอง", sub: "ไม่มีในรายการ", icon: "fa-solid fa-pen", count: null, picked: formData.other_risk_item.trim() ? 1 : 0 },
               ];
               const renderRow = (item: string, riskType: "Clinic" | "Non-clinic", tag?: string) => {
                 const isSelected = formData.risk_items.includes(item);
@@ -654,16 +577,16 @@ export default function IncidentForm() {
                   <button
                     key={`${riskType}-${item}`}
                     type="button"
-                    role="radio"
+                    role="checkbox"
                     aria-checked={isSelected}
-                    onClick={() => selectRiskItem(item, riskType)}
+                    onClick={() => toggleRiskItem(item)}
                     className={cn(
                       "flex w-full min-h-[52px] items-center gap-3 rounded-xl border px-4 py-3 text-left transition",
                       isSelected ? "border-maroon-500 bg-maroon-50 ring-2 ring-maroon-500/15" : "border-slate-200 bg-white hover:border-maroon-200 hover:bg-maroon-50/40",
                     )}
                   >
-                    <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", isSelected ? "border-maroon-600 bg-maroon-600" : "border-slate-300")}>
-                      {isSelected && <span className="h-2 w-2 rounded-full bg-white" />}
+                    <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 text-[11px] text-white", isSelected ? "border-maroon-600 bg-maroon-600" : "border-slate-300")}>
+                      {isSelected && <i className="fa-solid fa-check" aria-hidden="true" />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("block text-sm leading-6", isSelected ? "font-semibold text-maroon-900" : "text-slate-700")}>{item}</span>
@@ -702,12 +625,13 @@ export default function IncidentForm() {
                           <i className={cn(tab.icon, "text-sm")} aria-hidden="true"></i>
                           <span className="text-sm font-bold">{tab.label}</span>
                           <span className="text-[11px] font-medium opacity-70">{tab.sub}{tab.count !== null ? ` · ${tab.count}` : ""}</span>
+                          {tab.picked > 0 && <span className="rounded-full bg-maroon-700 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">เลือก {tab.picked}</span>}
                         </button>
                       ))}
                     </div>
                   )}
 
-                  <div className={cn("space-y-2", errors.risk_items && "rounded-xl p-1 ring-2 ring-red-300 shake")} role="radiogroup" aria-label="รายการความเสี่ยง">
+                  <div className={cn("space-y-2", errors.risk_items && "rounded-xl p-1 ring-2 ring-red-300 shake")} role="group" aria-label="รายการความเสี่ยง (เลือกได้หลายรายการ)">
                     {searching ? (
                       <>
                         <p className="text-xs font-semibold text-slate-500">ผลการค้นหา {searchResults().length} รายการ</p>
@@ -715,30 +639,36 @@ export default function IncidentForm() {
                         {searchResults().length === 0 && (
                           <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
                             ไม่พบ “{riskItemSearch}”
-                            <button type="button" onClick={() => { handleInputChange("other_risk_item", riskItemSearch.trim()); setFormData((prev) => ({ ...prev, risk_items: [] })); setRiskItemSearch(""); setRiskTab("custom"); }} className="mt-3 block w-full rounded-lg bg-maroon-700 px-4 py-2 text-sm font-bold text-white hover:bg-maroon-800">ใช้ “{riskItemSearch.trim()}” เป็นรายการที่ระบุเอง</button>
+                            <button type="button" onClick={() => { updateRiskSelection({ other_risk_item: riskItemSearch.trim() }); setRiskItemSearch(""); setRiskTab("custom"); }} className="mt-3 block w-full rounded-lg bg-maroon-700 px-4 py-2 text-sm font-bold text-white hover:bg-maroon-800">ใช้ “{riskItemSearch.trim()}” เป็นรายการที่ระบุเอง</button>
                           </div>
                         )}
                       </>
                     ) : riskTab === "custom" ? (
                       <div className="space-y-4 rounded-2xl border border-slate-200 p-4">
-                        <label htmlFor="other_risk_item" className="block text-sm font-bold text-slate-700">ระบุรายการความเสี่ยงที่ไม่มีในบัญชี</label>
+                        <label htmlFor="other_risk_item" className="block text-sm font-bold text-slate-700">ระบุรายการความเสี่ยงที่ไม่มีในบัญชี <span className="font-normal text-slate-400">(เลือกร่วมกับรายการอื่นได้)</span></label>
                         <input
                           type="text"
                           id="other_risk_item"
                           value={formData.other_risk_item}
-                          onChange={(e) => {
-                            handleInputChange("other_risk_item", e.target.value);
-                            if (e.target.value) setFormData((prev) => ({ ...prev, risk_items: [] }));
-                          }}
+                          onChange={(e) => updateRiskSelection({ other_risk_item: e.target.value })}
                           placeholder="เช่น ฉลากสิ่งส่งตรวจหลุด"
                           className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-maroon-500 focus:bg-white focus:ring-4 focus:ring-maroon-500/10"
                         />
+                        <div>
+                          <p className="mb-2 text-xs font-semibold text-slate-500">รายการนี้เป็นประเภท {formData.other_risk_item.trim() && <span className="text-red-500">*</span>}</p>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(["Clinic", "Non-clinic"] as const).map((type) => (
+                              <button key={type} type="button" onClick={() => updateRiskSelection({ other_risk_type: type })} className={cn("rounded-xl border-2 px-3 py-2 text-sm font-bold transition", formData.other_risk_type === type ? "border-maroon-500 bg-maroon-50 text-maroon-800" : cn("border-slate-200 text-slate-600 hover:bg-slate-50", errors.other_risk_type && "border-red-300 shake"))}>{type}</button>
+                            ))}
+                          </div>
+                          {errors.other_risk_type && <p className="mt-1 text-xs font-medium text-red-500">กรุณาเลือกประเภทของรายการที่ระบุเอง</p>}
+                        </div>
                         {pastCustomItems.length > 0 && (
                           <div>
                             <p className="mb-2 text-xs font-semibold text-slate-500">เคยระบุไว้ก่อนหน้า (กดเพื่อใช้)</p>
                             <div className="flex flex-wrap gap-2">
                               {pastCustomItems.slice(0, 12).map((item) => (
-                                <button key={item} type="button" onClick={() => { handleInputChange("other_risk_item", item); setFormData((prev) => ({ ...prev, risk_items: [] })); }} className={cn("rounded-full border px-3 py-1.5 text-xs font-medium transition", formData.other_risk_item === item ? "border-maroon-500 bg-maroon-50 text-maroon-800" : "border-slate-200 text-slate-600 hover:border-maroon-200")}>{item}</button>
+                                <button key={item} type="button" onClick={() => updateRiskSelection({ other_risk_item: item })} className={cn("rounded-full border px-3 py-1.5 text-xs font-medium transition", formData.other_risk_item === item ? "border-maroon-500 bg-maroon-50 text-maroon-800" : "border-slate-200 text-slate-600 hover:border-maroon-200")}>{item}</button>
                               ))}
                             </div>
                           </div>
@@ -749,17 +679,33 @@ export default function IncidentForm() {
                     )}
                   </div>
 
-                  {selected ? (
-                    <div className="sticky bottom-3 z-10 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/95 px-4 py-3 text-sm text-emerald-900 shadow-lg backdrop-blur">
-                      <i className="fa-solid fa-circle-check mt-0.5 text-emerald-600" aria-hidden="true"></i>
-                      <div className="min-w-0">
-                        <p><b>เลือกแล้ว:</b> {selected}</p>
-                        {riskTypeAutoSwitched && <p className="mt-0.5 text-xs text-emerald-700">ประเภทความเสี่ยงถูกปรับเป็น <b>{formData.risk_type}</b> ตามรายการที่เลือก</p>}
+                  {selectedCount > 0 ? (
+                    <div className="sticky bottom-3 z-10 rounded-xl border border-emerald-200 bg-emerald-50/95 px-4 py-3 text-sm text-emerald-900 shadow-lg backdrop-blur">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold"><i className="fa-solid fa-circle-check mr-2 text-emerald-600" aria-hidden="true"></i>เลือกแล้ว {selectedCount} รายการ</p>
+                        <p className="text-xs">ประเภทความเสี่ยงที่บันทึก: <b>{formData.risk_type || "-"}</b></p>
                       </div>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {formData.risk_items.map((item) => (
+                          <span key={item} className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs text-slate-700 ring-1 ring-emerald-200">
+                            <span className="truncate">{item}</span>
+                            <button type="button" onClick={() => toggleRiskItem(item)} className="text-slate-400 hover:text-red-600" aria-label={`เอา ${item} ออก`}><i className="fa-solid fa-xmark" /></button>
+                          </span>
+                        ))}
+                        {formData.other_risk_item.trim() && (
+                          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs text-slate-700 ring-1 ring-emerald-200">
+                            <span className="truncate">ระบุเอง: {formData.other_risk_item}</span>
+                            <button type="button" onClick={() => updateRiskSelection({ other_risk_item: "", other_risk_type: "" })} className="text-slate-400 hover:text-red-600" aria-label="เอารายการที่ระบุเองออก"><i className="fa-solid fa-xmark" /></button>
+                          </span>
+                        )}
+                      </div>
+                      {mixed && <p className="mt-2 text-xs text-emerald-800"><i className="fa-solid fa-circle-info mr-1" aria-hidden="true" />มีทั้งรายการ Clinic และ Non-clinic ระบบบันทึกเป็นประเภท Clinic และใช้ระดับผลกระทบ A–I</p>}
                     </div>
                   ) : errors.risk_items ? (
-                    <p className="flex items-center gap-1 text-xs font-medium text-red-500"><i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกรายการความเสี่ยง 1 รายการ</p>
-                  ) : null}
+                    <p className="flex items-center gap-1 text-xs font-medium text-red-500"><i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกรายการความเสี่ยงอย่างน้อย 1 รายการ</p>
+                  ) : (
+                    <p className="text-xs text-slate-500"><i className="fa-solid fa-circle-info mr-1" aria-hidden="true" />เลือกได้มากกว่า 1 รายการ และเลือกข้ามหมวด Clinic / Non-clinic ได้</p>
+                  )}
                 </div>
               );
             })()}

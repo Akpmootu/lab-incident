@@ -45,8 +45,9 @@ export function consequenceFromImpact(impact: string | null | undefined): number
 }
 
 export function riskItemName(incident: Pick<IncidentRecord, 'risk_items' | 'other_risk_item'>): string {
-  const items = Array.isArray(incident.risk_items) ? incident.risk_items.filter(Boolean) : [];
-  return String(items[0] || incident.other_risk_item || '').trim() || 'ไม่ระบุรายการ';
+  const items = Array.isArray(incident.risk_items) ? incident.risk_items.filter(Boolean).map(String) : [];
+  const other = String(incident.other_risk_item || '').trim();
+  return [...items, ...(other ? [other] : [])].join(', ') || 'ไม่ระบุรายการ';
 }
 
 // ---- Fiscal periods (Thai fiscal year: 1 Oct - 30 Sep, Buddhist era) ----

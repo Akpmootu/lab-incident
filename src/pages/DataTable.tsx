@@ -151,7 +151,7 @@ export default function DataTable() {
   }, [incidents, searchTerm, filterYear, filterMonth, filterType, filterImpact, filterPerson, filterDate, filterQuarter, filterDepartment, dateFrom, dateTo]);
   const riskCatalog = useMemo(() => Array.from(new Set(incidents.flatMap(inc => [...(inc.risk_items || []), ...(inc.other_risk_item ? ['รายการอื่นๆ'] : [])]))), [incidents]);
   const riskNumberMap = useMemo(() => new Map(riskCatalog.map((item, index) => [item, index + 1])), [riskCatalog]);
-  const getRiskLabel = (incident: Incident) => incident.other_risk_item || incident.risk_items?.[0] || 'ไม่ระบุ';
+  const getRiskLabel = (incident: Incident) => [...(incident.risk_items || []), ...(incident.other_risk_item ? [incident.other_risk_item] : [])].filter(Boolean).join(', ') || 'ไม่ระบุ';
   const sortedData = useMemo(() => {
     const valueFor = (incident: Incident) => {
       if (sortConfig.key === 'risk') return getRiskLabel(incident);
