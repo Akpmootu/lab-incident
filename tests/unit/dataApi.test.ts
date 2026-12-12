@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareNewIncidents, INCIDENT_HEADERS } from '../../api/data.ts';
+import { prepareNewIncidents, dropExistingEntries, INCIDENT_HEADERS } from '../../api/data.ts';
 
 const now = '2026-12-12T03:00:00.000Z';
 
@@ -24,4 +24,10 @@ test('single-object body (old offline queue) still makes one row', () => {
   const rows = prepareNewIncidents({ impact_level: 'C', likelihood: 1, risk_items: ['x'] }, now);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].risk_score, 2);
+});
+
+test('dropExistingEntries skips rows whose event_id + entry_no are already in the sheet', () => {
+  const existing = [['id', ...Array(28).fill(''), 'event_id', 'entry_no'], ['x1', ...Array(28).fill(''), 'EVT-1', '1']];
+  const rows = [{ event_id: 'EVT-1', entry_no: 1 }, { event_id: 'EVT-1', entry_no: 2 }, { incident_date: 'old single' }];
+  assert.deepEqual(dropExistingEntries(rows, existing).map((r) => r.entry_no ?? 'single'), [2, 'single']);
 });

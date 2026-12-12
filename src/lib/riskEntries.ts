@@ -145,7 +145,9 @@ export function eventMessage(header: EventHeader, entries: RiskEntry[]): string 
   const lines = entries.map((entry, index) => {
     const score = entryScore(entry);
     const grade = score ? `${DEGREE_ICON[score.degree]} ${score.score} ${RISK_DEGREES[score.degree].th}` : '-';
-    return `${index + 1}. ${escapeHtml(entry.item)}\n    ${entry.risk_type} · ผลกระทบ ${entry.impact_level} · โอกาส ${entry.likelihood} → <b>${grade}</b> · ${escapeHtml(entry.causing_department)}`;
+    const details = entry.incident_details.trim().replace(/\s+/g, ' ');
+    const excerpt = details.length > 80 ? `${details.slice(0, 80)}…` : details;
+    return `${index + 1}. ${escapeHtml(entry.item)}${excerpt ? `\n    📝 ${escapeHtml(excerpt)}` : ''}\n    ${entry.risk_type} · ผลกระทบ ${entry.impact_level} · โอกาส ${entry.likelihood} → <b>${grade}</b> · ${escapeHtml(entry.causing_department)}`;
   });
   return `🚨 <b>บันทึกอุบัติการณ์ใหม่</b> (${header.group_type})\n• 📅 ${date} · ${header.process_type}\n• 👤 ผู้รับผิดชอบ: ${escapeHtml(header.responsible_person)}\n\n<b>รายการความเสี่ยง ${entries.length} รายการ</b>\n${lines.join('\n')}`;
 }

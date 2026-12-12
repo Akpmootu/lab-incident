@@ -77,3 +77,11 @@ test('impactColor grades the scale from green (mild) to red (severe), like the o
   assert.equal(hue(impactColor('4', 'Non-clinic').bg), 0);
   assert.ok(impactColor('A', 'Clinic').active.includes('35%'));
 });
+
+test('eventMessage includes an escaped excerpt of each entry detail', () => {
+  const e = { ...filled('สิ่งส่งตรวจ Hemolysis'), incident_details: 'พบ <b>hemolysis</b> ' + 'ก'.repeat(200) };
+  const msg = eventMessage(header, [e]);
+  assert.match(msg, /พบ &lt;b&gt;hemolysis&lt;\/b&gt;/);
+  assert.ok(msg.includes('…'));
+  assert.ok(!msg.includes('ก'.repeat(150)));
+});

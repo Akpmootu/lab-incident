@@ -27,6 +27,9 @@ const today = () => {
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 const emptyHeader = (): EventHeader => ({ incident_date: today(), group_type: "", process_type: "", responsible_person: "" });
+const isPristine = (header: EventHeader, entries: RiskEntry[]) =>
+  !header.group_type && !header.process_type && !header.responsible_person
+  && entries.every((entry) => !entry.item && !entry.incident_details && !entry.initial_response && !entry.impact_level && !entry.likelihood && !entry.causing_department);
 const newEventId = () => `EVT-${today().replace(/-/g, "")}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
 function loadDraft(): { header: EventHeader; entries: RiskEntry[] } | null {
@@ -64,7 +67,9 @@ export default function IncidentForm() {
   const [customItems, setCustomItems] = useState<string[]>([]);
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [flushed, setFlushed] = useState(false);
   const hydrated = useRef(false);
+  const eventIdRef = useRef<string | null>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
   const refreshPopularity = async () => {
@@ -90,6 +95,10 @@ export default function IncidentForm() {
         if (!pending?.data) return;
         await createIncident(pending.data); // body is { entries } or an old single incident; the API takes both
         localStorage.removeItem(PENDING_KEY);
+        localStorage.removeItem(DRAFT_KEY); // the draft is the record that was just sent
+        const fresh = emptyEntry();
+        setHeader(emptyHeader()); setEntries([fresh]); setOpenKey(fresh.key); setMode("edit"); setSaveError(""); eventIdRef.current = null;
+        setFlushed(true);
       } catch { /* keep it queued until the next online event */ }
     };
     window.addEventListener("online", flushPending);
@@ -99,6 +108,7 @@ export default function IncidentForm() {
 
   useEffect(() => {
     if (!hydrated.current || mode === "saved") return;
+    if (isPristine(header, entries)) { localStorage.removeItem(DRAFT_KEY); setDraftSavedAt(null); return; }
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: DRAFT_VERSION, header, entries }));
     setDraftSavedAt(new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }));
   }, [header, entries, mode]);
@@ -155,11 +165,14 @@ export default function IncidentForm() {
 
   const save = async () => {
     setSaving(true); setSaveError("");
-    const eventId = newEventId();
+    eventIdRef.current = eventIdRef.current || newEventId(); // the same id on every retry, so the API can skip rows it already has
+    const eventId = eventIdRef.current;
     const rows = buildRows(header, entries, eventId);
     try {
       await createIncidentEvent(rows);
       localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(PENDING_KEY);
+      eventIdRef.current = null;
       let notification: "sent" | "skipped" | "error" = "skipped";
       try {
         const settings = await fetchNotificationSettings().catch(() => ({ enabled: true, notifyNearMiss: true, notifyMiss: true }));
@@ -182,7 +195,7 @@ export default function IncidentForm() {
   const startNew = () => {
     const fresh = emptyEntry();
     setHeader(emptyHeader()); setEntries([fresh]); setOpenKey(fresh.key);
-    setAttempted(false); setAttemptedEntries(new Set()); setSaved(null); setSaveError(""); setMode("edit");
+    setAttempted(false); setAttemptedEntries(new Set()); setSaved(null); setSaveError(""); setMode("edit"); setFlushed(false); eventIdRef.current = null;
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -203,6 +216,7 @@ export default function IncidentForm() {
         </div>
       </div>
 
+      {flushed && <div data-testid="flushed-notice" role="status" className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"><span><i className="fa-solid fa-cloud-arrow-up mr-2" />ส่งรายการที่ค้างไว้ในเครื่องเข้าระบบเรียบร้อยแล้ว ฟอร์มนี้พร้อมสำหรับเหตุการณ์ใหม่</span><button type="button" onClick={() => setFlushed(false)} className="text-emerald-700" aria-label="ปิดข้อความ"><i className="fa-solid fa-xmark" /></button></div>}
       {saveError && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"><i className="fa-solid fa-circle-exclamation mt-0.5" />{saveError}</div>}
 
       <AnimatePresence mode="wait">

@@ -160,6 +160,14 @@ async function sendTelegramMessage(message: string) {
   if (!response.ok) { const result = await response.json(); throw new Error(result.description || 'Telegram send failed'); }
 }
 
+/** Drops rows whose event_id + entry_no already exist in the sheet, so a retried save never duplicates an event. */
+export function dropExistingEntries(rows: Row[], values: any[][] = []): Row[] {
+  const eventCol = INCIDENT_HEADERS.indexOf('event_id');
+  const entryCol = INCIDENT_HEADERS.indexOf('entry_no');
+  const existing = new Set(values.slice(1).filter((row) => row?.[eventCol]).map((row) => `${row[eventCol]}#${row[entryCol]}`));
+  return rows.filter((row) => !row.event_id || !existing.has(`${row.event_id}#${row.entry_no}`));
+}
+
 /** Builds the new rows for a POST body: `{ entries: [...] }` (one row per risk entry) or a single incident object. */
 export function prepareNewIncidents(body: Row, nowIso: string): Row[] {
   const inputs: Row[] = Array.isArray(body?.entries) ? body.entries : [body || {}];
@@ -189,11 +197,13 @@ export default async function handler(req: any, res: any) {
       const body = req.body || {};
       const incidents = prepareNewIncidents(body, new Date().toISOString());
       if (!incidents.length) return res.status(400).json({ error: 'No risk entries to save' });
-      await ensureIncidentHeaders();
-      await appendRange(INCIDENT_RANGE, incidents.map((incident) => objectToRow(incident, INCIDENT_HEADERS)));
+      const current = await ensureIncidentHeaders();
+      const fresh = dropExistingEntries(incidents, current.values);
+      if (!fresh.length) return res.status(200).json({ data: Array.isArray(body.entries) ? [] : incidents[0], duplicate: true });
+      await appendRange(INCIDENT_RANGE, fresh.map((incident) => objectToRow(incident, INCIDENT_HEADERS)));
       const loggedAt = new Date().toISOString();
-      await appendRange(HISTORY_RANGE, incidents.map((incident) => [randomUUID(), incident.id, loggedAt, 'System', JSON.stringify({ action: 'created', event_id: incident.event_id || null })]));
-      return res.status(201).json({ data: Array.isArray(body.entries) ? incidents : incidents[0] });
+      await appendRange(HISTORY_RANGE, fresh.map((incident) => [randomUUID(), incident.id, loggedAt, 'System', JSON.stringify({ action: 'created', event_id: incident.event_id || null })]));
+      return res.status(201).json({ data: Array.isArray(body.entries) ? fresh : fresh[0] });
     }
 
     if (req.method === 'PATCH') {
