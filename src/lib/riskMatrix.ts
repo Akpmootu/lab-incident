@@ -44,17 +44,6 @@ export function consequenceFromImpact(impact: string | null | undefined): number
   return null;
 }
 
-/** Likelihood 1-5 from how often an item occurred during a period of `days` days. */
-export function likelihoodFromFrequency(count: number, days: number): number {
-  if (count <= 0 || days <= 0) return 1;
-  const perDay = count / days;
-  if (perDay >= 5) return 5;
-  if (perDay * 7 >= 5) return 4;
-  if (perDay * (365 / 12) >= 5) return 3;
-  if (perDay * 365 >= 5) return 2;
-  return 1;
-}
-
 export function riskItemName(incident: Pick<IncidentRecord, 'risk_items' | 'other_risk_item'>): string {
   const items = Array.isArray(incident.risk_items) ? incident.risk_items.filter(Boolean) : [];
   return String(items[0] || incident.other_risk_item || '').trim() || 'ไม่ระบุรายการ';
@@ -80,12 +69,6 @@ export function fiscalPeriodRange(fiscalYearBE: number, mode: PeriodMode, index 
   return [new Date(startYear, 9 + firstMonth, 1), new Date(startYear, 9 + firstMonth + length, 1)];
 }
 
-/** Days in the period, counting only up to `today` for a period that is still in progress. */
-export function elapsedDays(start: Date, endExclusive: Date, today = new Date()): number {
-  const end = today < endExclusive ? new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1) : endExclusive;
-  return Math.max(1, Math.round((end.getTime() - start.getTime()) / 86_400_000));
-}
-
 export function inRange(dateString: string, start: Date, endExclusive: Date): boolean {
   const day = String(dateString).slice(0, 10);
   const toKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -95,31 +78,23 @@ export function inRange(dateString: string, start: Date, endExclusive: Date): bo
 export interface IncidentAssessment {
   incident: IncidentRecord;
   item: string;
-  likelihood: number;
-  consequence: number;
-  score: number;
-  degree: RiskDegree;
-  /** true when the record has no Likelihood and it was estimated from frequency in the period */
-  estimated: boolean;
+  likelihood: number | null;
+  consequence: number | null;
+  score: number | null;
+  degree: RiskDegree | null;
 }
 
-/**
- * Net risk score per incident. Uses the Likelihood recorded on the form; records saved before
- * that field existed get an estimate from how often their risk item occurred in the period.
- */
-export function assessIncidents(incidents: IncidentRecord[], days: number): IncidentAssessment[] {
-  const itemCounts = new Map<string, number>();
-  for (const incident of incidents) {
-    const key = riskItemName(incident);
-    itemCounts.set(key, (itemCounts.get(key) || 0) + 1);
-  }
-  return incidents.map(incident => {
-    const item = riskItemName(incident);
-    const recorded = Number(incident.likelihood);
-    const hasRecorded = Number.isInteger(recorded) && recorded >= 1 && recorded <= 5;
-    const likelihood = hasRecorded ? recorded : likelihoodFromFrequency(itemCounts.get(item) || 1, days);
-    const consequence = consequenceFromImpact(incident.impact_level) ?? 1;
-    const score = likelihood * consequence;
-    return { incident, item, likelihood, consequence, score, degree: riskDegree(score), estimated: !hasRecorded };
-  }).sort((a, b) => b.score - a.score || String(b.incident.incident_date).localeCompare(String(a.incident.incident_date)));
+/** Net risk score of one incident from its own recorded Likelihood and impact level. */
+export function assessIncident(incident: IncidentRecord): IncidentAssessment {
+  const recorded = Number(incident.likelihood);
+  const likelihood = Number.isInteger(recorded) && recorded >= 1 && recorded <= 5 ? recorded : null;
+  const consequence = consequenceFromImpact(incident.impact_level);
+  const score = likelihood && consequence ? likelihood * consequence : null;
+  return { incident, item: riskItemName(incident), likelihood, consequence, score, degree: score ? riskDegree(score) : null };
+}
+
+/** Assess every incident; those with a score come first (highest first), then unassessed ones by date. */
+export function assessIncidents(incidents: IncidentRecord[]): IncidentAssessment[] {
+  return incidents.map(assessIncident).sort((a, b) =>
+    (b.score ?? -1) - (a.score ?? -1) || String(b.incident.incident_date).localeCompare(String(a.incident.incident_date)));
 }
