@@ -5,7 +5,7 @@ const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL '
 async function fill(p) {
   await p.click('[data-testid=group-Miss]'); await p.click('[data-testid=process-Analytical]');
   const c = p.locator('[data-testid=entry-card]').first();
-  await c.locator('[role=radio]').first().click(); await c.locator('[name=incident_details]').fill('x'); await c.locator('[name=initial_response]').fill('y');
+  await c.locator('[role=radio]').first().click(); await p.locator('[name=incident_details]').fill('x'); await c.locator('[name=initial_response]').fill('y');
   await c.locator('[data-testid=impact-C]').click(); await c.locator('[data-testid=likelihood-2]').click(); await c.locator('[data-testid=dept-LAB]').click();
   await p.click('[data-testid="person-นลิน ฤทธิ์โต"]');
 }

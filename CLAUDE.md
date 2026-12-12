@@ -21,6 +21,8 @@ them). Risk grading rules live in `src/lib/riskMatrix.ts`. Visual rules: `docs/d
 
 ## Data model
 One sheet row = one risk entry. Rows recorded together share `event_id`; `entry_no` orders them.
+The form asks for `incident_details` once per event (section 1) and copies it to every row;
+`initial_response`, impact, likelihood and department are per entry. Older drafts are migrated by `normalizeDraft`.
 
 ## Working agreement
 Reply to the owner in Thai. Push to the session branch, share the Vercel Preview, and merge to

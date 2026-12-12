@@ -60,7 +60,6 @@ export interface RiskEntry {
   item: string;
   custom: boolean;
   risk_type: '' | RiskType;
-  incident_details: string;
   initial_response: string;
   impact_level: string;
   likelihood: string;
@@ -71,15 +70,17 @@ export interface EventHeader {
   incident_date: string;
   group_type: string;
   process_type: string;
+  /** What happened — one description for the whole event, shared by all its risk entries. */
+  incident_details: string;
   responsible_person: string;
 }
 
-export type EntryField = 'item' | 'risk_type' | 'incident_details' | 'initial_response' | 'impact_level' | 'likelihood' | 'causing_department';
+export type EntryField = 'item' | 'risk_type' | 'initial_response' | 'impact_level' | 'likelihood' | 'causing_department';
 
 let keySeq = 0;
 export function emptyEntry(): RiskEntry {
   keySeq += 1;
-  return { key: `e${Date.now().toString(36)}${keySeq}`, item: '', custom: false, risk_type: '', incident_details: '', initial_response: '', impact_level: '', likelihood: '', causing_department: '' };
+  return { key: `e${Date.now().toString(36)}${keySeq}`, item: '', custom: false, risk_type: '', initial_response: '', impact_level: '', likelihood: '', causing_department: '' };
 }
 
 export function riskTypeOfItem(item: string): RiskType {
@@ -96,7 +97,6 @@ export function entryErrors(entry: RiskEntry): EntryField[] {
   const missing: EntryField[] = [];
   if (!entry.item.trim()) missing.push('item');
   if (!entry.risk_type) missing.push('risk_type');
-  if (!entry.incident_details.trim()) missing.push('incident_details');
   if (!entry.initial_response.trim()) missing.push('initial_response');
   if (!entry.impact_level) missing.push('impact_level');
   if (!entry.likelihood) missing.push('likelihood');
@@ -105,7 +105,7 @@ export function entryErrors(entry: RiskEntry): EntryField[] {
 }
 
 export function headerErrors(header: EventHeader): (keyof EventHeader)[] {
-  return (['incident_date', 'group_type', 'process_type', 'responsible_person'] as const).filter((key) => !String(header[key] || '').trim());
+  return (['incident_date', 'group_type', 'process_type', 'incident_details', 'responsible_person'] as const).filter((key) => !String(header[key] || '').trim());
 }
 
 export function entryScore(entry: Pick<RiskEntry, 'impact_level' | 'likelihood'>): { likelihood: number; consequence: number; score: number; degree: RiskDegree } | null {
@@ -128,7 +128,7 @@ export function buildRows(header: EventHeader, entries: RiskEntry[], eventId: st
     risk_type: entry.risk_type,
     risk_items: entry.custom ? [] : [entry.item],
     other_risk_item: entry.custom ? entry.item.trim() : '',
-    incident_details: entry.incident_details.trim(),
+    incident_details: header.incident_details.trim(),
     initial_response: entry.initial_response.trim(),
     impact_level: entry.impact_level,
     likelihood: Number(entry.likelihood) || null,
@@ -142,19 +142,52 @@ const DEGREE_ICON: Record<RiskDegree, string> = { Low: '🟢', Medium: '🟡', H
 
 export function eventMessage(header: EventHeader, entries: RiskEntry[]): string {
   const date = new Date(`${header.incident_date}T00:00:00`).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+  const details = header.incident_details.trim().replace(/\s+/g, ' ');
+  const excerpt = details.length > 200 ? `${details.slice(0, 200)}…` : details;
   const lines = entries.map((entry, index) => {
     const score = entryScore(entry);
     const grade = score ? `${DEGREE_ICON[score.degree]} ${score.score} ${RISK_DEGREES[score.degree].th}` : '-';
-    const details = entry.incident_details.trim().replace(/\s+/g, ' ');
-    const excerpt = details.length > 80 ? `${details.slice(0, 80)}…` : details;
-    return `${index + 1}. ${escapeHtml(entry.item)}${excerpt ? `\n    📝 ${escapeHtml(excerpt)}` : ''}\n    ${entry.risk_type} · ผลกระทบ ${entry.impact_level} · โอกาส ${entry.likelihood} → <b>${grade}</b> · ${escapeHtml(entry.causing_department)}`;
+    return `${index + 1}. ${escapeHtml(entry.item)}\n    ${entry.risk_type} · ผลกระทบ ${entry.impact_level} · โอกาส ${entry.likelihood} → <b>${grade}</b> · ${escapeHtml(entry.causing_department)}`;
   });
-  return `🚨 <b>บันทึกอุบัติการณ์ใหม่</b> (${header.group_type})\n• 📅 ${date} · ${header.process_type}\n• 👤 ผู้รับผิดชอบ: ${escapeHtml(header.responsible_person)}\n\n<b>รายการความเสี่ยง ${entries.length} รายการ</b>\n${lines.join('\n')}`;
+  return `🚨 <b>บันทึกอุบัติการณ์ใหม่</b> (${header.group_type})\n• 📅 ${date} · ${header.process_type}\n• 👤 ผู้รับผิดชอบ: ${escapeHtml(header.responsible_person)}${excerpt ? `\n• 📝 ${escapeHtml(excerpt)}` : ''}\n\n<b>รายการความเสี่ยง ${entries.length} รายการ</b>\n${lines.join('\n')}`;
+}
+
+/** Green (index 0) to red (last index) across a scale of `length` steps. */
+function scaleColor(index: number, length: number): { bg: string; active: string } {
+  const hue = Math.round((1 - Math.max(0, index) / (length - 1)) * 120);
+  return { bg: `hsl(${hue}, 80%, 45%)`, active: `hsl(${hue}, 80%, 35%)` };
 }
 
 /** Impact button colours: green (mildest) to red (most severe) across the entry's scale, as in the old form. */
 export function impactColor(level: string, riskType: RiskType): { bg: string; active: string } {
   const scale = IMPACT_LEVELS[riskType];
-  const hue = Math.round((1 - Math.max(0, scale.indexOf(level)) / (scale.length - 1)) * 120);
-  return { bg: `hsl(${hue}, 80%, 45%)`, active: `hsl(${hue}, 80%, 35%)` };
+  return scaleColor(scale.indexOf(level), scale.length);
+}
+
+/** Likelihood button colours: 1 (rare) green to 5 (frequent) red. */
+export function likelihoodColor(value: number): { bg: string; active: string } {
+  return scaleColor(value - 1, 5);
+}
+
+/** Share of required fields filled: 5 for the event, 5 per risk entry. */
+export function formProgress(header: EventHeader, entries: RiskEntry[]): { filled: number; total: number; percent: number } {
+  const headerFilled = 5 - headerErrors(header).length;
+  const entryFilled = entries.reduce((sum, entry) => {
+    const missing = entryErrors(entry);
+    const itemMissing = missing.includes('item') || missing.includes('risk_type') ? 1 : 0;
+    return sum + 5 - itemMissing - missing.filter((field) => field !== 'item' && field !== 'risk_type').length;
+  }, 0);
+  const filled = headerFilled + entryFilled;
+  const total = 5 + entries.length * 5;
+  return { filled, total, percent: Math.round((filled / total) * 100) };
+}
+
+/** Drafts saved before v2.8 kept the details on each entry; move the first one up to the event. */
+export function normalizeDraft(header: Partial<EventHeader>, entries: (RiskEntry & { incident_details?: string })[]): { header: EventHeader; entries: RiskEntry[] } {
+  const fromEntries = entries.map((entry) => String(entry.incident_details || '').trim()).find(Boolean) || '';
+  const cleaned = entries.map(({ incident_details: _drop, ...entry }) => entry as RiskEntry);
+  return {
+    header: { incident_date: '', group_type: '', process_type: '', responsible_person: '', ...header, incident_details: String(header.incident_details || '') || fromEntries },
+    entries: cleaned,
+  };
 }

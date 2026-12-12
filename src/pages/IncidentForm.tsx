@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { createIncident, createIncidentEvent, fetchIncidentPopularity, fetchNotificationSettings } from "../lib/dataApi";
 import { cn } from "../lib/utils";
 import { RISK_DEGREES } from "../lib/riskMatrix";
-import { PROCESS_TYPES, RESPONSIBLE_PEOPLE, RISK_ITEMS, buildRows, emptyEntry, entryErrors, entryScore, eventMessage, headerErrors, type EventHeader, type RiskEntry } from "../lib/riskEntries";
+import { PROCESS_TYPES, RESPONSIBLE_PEOPLE, RISK_ITEMS, buildRows, emptyEntry, entryErrors, entryScore, eventMessage, formProgress, headerErrors, normalizeDraft, type EventHeader, type RiskEntry } from "../lib/riskEntries";
+import { setFormProgress } from "../lib/formProgressStore";
 import RiskEntryCard from "../components/form/RiskEntryCard";
 import ReviewSummary from "../components/form/ReviewSummary";
 
@@ -26,16 +27,19 @@ const today = () => {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
-const emptyHeader = (): EventHeader => ({ incident_date: today(), group_type: "", process_type: "", responsible_person: "" });
+const emptyHeader = (): EventHeader => ({ incident_date: today(), group_type: "", process_type: "", incident_details: "", responsible_person: "" });
 const isPristine = (header: EventHeader, entries: RiskEntry[]) =>
-  !header.group_type && !header.process_type && !header.responsible_person
-  && entries.every((entry) => !entry.item && !entry.incident_details && !entry.initial_response && !entry.impact_level && !entry.likelihood && !entry.causing_department);
+  !header.group_type && !header.process_type && !header.incident_details.trim() && !header.responsible_person
+  && entries.every((entry) => !entry.item && !entry.initial_response && !entry.impact_level && !entry.likelihood && !entry.causing_department);
 const newEventId = () => `EVT-${today().replace(/-/g, "")}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
 function loadDraft(): { header: EventHeader; entries: RiskEntry[]; eventId: string | null } | null {
   try {
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-    if (draft?.version === DRAFT_VERSION && draft.header && Array.isArray(draft.entries) && draft.entries.length) return { header: { ...emptyHeader(), ...draft.header }, entries: draft.entries.map((entry: RiskEntry) => ({ ...emptyEntry(), ...entry })), eventId: typeof draft.eventId === "string" ? draft.eventId : null };
+    if (draft?.version === DRAFT_VERSION && draft.header && Array.isArray(draft.entries) && draft.entries.length) {
+      const { header, entries } = normalizeDraft({ ...emptyHeader(), ...draft.header }, draft.entries.map((entry: RiskEntry) => ({ ...emptyEntry(), ...entry })));
+      return { header, entries, eventId: typeof draft.eventId === "string" ? draft.eventId : null };
+    }
     if (draft) localStorage.removeItem(DRAFT_KEY); // draft from the old step-by-step form
   } catch { localStorage.removeItem(DRAFT_KEY); }
   return null;
@@ -115,6 +119,12 @@ export default function IncidentForm() {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: DRAFT_VERSION, eventId: eventIdRef.current, header, entries }));
     setDraftSavedAt(new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }));
   }, [header, entries, mode]);
+
+  useEffect(() => {
+    const progress = formProgress(header, entries);
+    setFormProgress(mode === "edit" ? { ...progress, stage: "edit" } : { ...progress, filled: progress.total, percent: 100, stage: mode });
+  }, [header, entries, mode]);
+  useEffect(() => () => setFormProgress(null), []);
 
   const missingHeader = headerErrors(header);
   const showHeader = (field: keyof EventHeader) => attempted && missingHeader.includes(field);
@@ -250,7 +260,7 @@ export default function IncidentForm() {
           <motion.div key="edit" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="space-y-6">
             {/* 1. Event */}
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-              <SectionTitle n={1} title="ข้อมูลเหตุการณ์" hint="วันที่ ประเภทกลุ่ม และขั้นตอนที่เกิดอุบัติการณ์" done={sectionsDone[0]} />
+              <SectionTitle n={1} title="ข้อมูลเหตุการณ์" hint="วันที่ ประเภทกลุ่ม ขั้นตอน และรายละเอียดของเหตุการณ์" done={sectionsDone[0]} />
               <div className="space-y-6">
                 <label className="block max-w-xs" data-error={showHeader("incident_date") ? "true" : undefined}>
                   <span className="mb-1.5 block text-sm font-bold text-slate-800">วันที่เกิดอุบัติการณ์ <span className="text-rose-500">*</span></span>
@@ -279,6 +289,11 @@ export default function IncidentForm() {
                   </div>
                   {showHeader("process_type") && <p className="mt-1.5 text-xs font-semibold text-rose-600"><i className="fa-solid fa-circle-exclamation mr-1.5" />กรุณาเลือกขั้นตอนอุบัติการณ์</p>}
                 </div>
+                <label className="block" data-error={showHeader("incident_details") ? "true" : undefined}>
+                  <span className="mb-1.5 block text-sm font-bold text-slate-800">รายละเอียดอุบัติการณ์ <span className="text-rose-500">*</span><span className="ml-2 text-xs font-medium text-slate-400">เขียนครั้งเดียว ใช้กับทุกรายการความเสี่ยงของเหตุการณ์นี้</span></span>
+                  <textarea name="incident_details" rows={4} value={header.incident_details} onChange={(event) => setHeaderField("incident_details", event.target.value)} placeholder="เกิดอะไรขึ้น ที่ไหน พบได้อย่างไร" className={cn("w-full resize-y border bg-white px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:ring-4 focus:ring-maroon-500/10", showHeader("incident_details") ? "border-rose-300" : "border-slate-200 focus:border-maroon-400")} />
+                  {showHeader("incident_details") && <p className="mt-1.5 text-xs font-semibold text-rose-600"><i className="fa-solid fa-circle-exclamation mr-1.5" />กรุณากรอกรายละเอียดอุบัติการณ์</p>}
+                </label>
               </div>
             </section>
 

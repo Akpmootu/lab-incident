@@ -9,7 +9,7 @@ const SYNCED_KEY = 'lab-incident-last-synced-at';
 // Drafts and queued saves from the single-page form hold { header, entries } / { data: { entries } }; older ones are flat objects.
 const previewEntries = (value: any): any[] | null => Array.isArray(value?.entries) ? value.entries : Array.isArray(value?.data?.entries) ? value.data.entries : null;
 const entryItem = (entry: any) => entry.item || [...(entry.risk_items || []), entry.other_risk_item].filter(Boolean).join(', ');
-const previewHeader = (value: any) => { const h = value?.header || value?.data?.entries?.[0]; return h ? [h.incident_date, h.group_type, h.process_type, h.responsible_person].filter(Boolean).join(' · ') : ''; };
+const previewHeader = (value: any) => { const h = value?.header || value?.data?.entries?.[0]; return h ? [h.incident_date, h.group_type, h.process_type, h.responsible_person, h.incident_details].filter(Boolean).join(' · ') : ''; };
 
 type SyncState = 'connected' | 'offline' | 'syncing' | 'synced' | 'error';
 export default function OfflineDrafts() {

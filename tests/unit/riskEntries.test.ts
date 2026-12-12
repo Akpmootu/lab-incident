@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyEntry, impactColor, setEntryItem, entryErrors, headerErrors, entryScore, buildRows, riskTypeOfItem, eventMessage, type EventHeader } from '../../src/lib/riskEntries.ts';
+import { emptyEntry, impactColor, likelihoodColor, formProgress, normalizeDraft, setEntryItem, entryErrors, headerErrors, entryScore, buildRows, riskTypeOfItem, eventMessage, type EventHeader } from '../../src/lib/riskEntries.ts';
 
-const header: EventHeader = { incident_date: '2026-12-10', group_type: 'Near Miss', process_type: 'Analytical', responsible_person: 'วัลดี สังแก้ว' };
+const header: EventHeader = { incident_date: '2026-12-10', group_type: 'Near Miss', process_type: 'Analytical', incident_details: 'รายละเอียดเหตุการณ์', responsible_person: 'วัลดี สังแก้ว' };
 const filled = (item: string, custom = false, customType?: 'Clinic' | 'Non-clinic') => ({
   ...setEntryItem(emptyEntry(), item, custom, customType),
-  incident_details: 'รายละเอียด', initial_response: 'แก้ไขแล้ว', impact_level: riskTypeOfItem(item) === 'Non-clinic' && !custom ? '2' : 'E', likelihood: '3', causing_department: 'LAB',
+  initial_response: 'แก้ไขแล้ว', impact_level: riskTypeOfItem(item) === 'Non-clinic' && !custom ? '2' : 'E', likelihood: '3', causing_department: 'LAB',
 });
 
 test('riskTypeOfItem: Non-clinic list item is Non-clinic, clinic item is Clinic', () => {
@@ -26,7 +26,7 @@ test('setEntryItem custom item takes the chosen type', () => {
 });
 
 test('entryErrors lists every missing field of an empty entry', () => {
-  assert.deepEqual(entryErrors(emptyEntry()).sort(), ['causing_department', 'impact_level', 'incident_details', 'initial_response', 'item', 'likelihood', 'risk_type'].sort());
+  assert.deepEqual(entryErrors(emptyEntry()).sort(), ['causing_department', 'impact_level', 'initial_response', 'item', 'likelihood', 'risk_type'].sort());
   assert.deepEqual(entryErrors(filled('สิ่งส่งตรวจ Hemolysis')), []);
 });
 
@@ -36,7 +36,7 @@ test('custom entry without a type is an error', () => {
 });
 
 test('headerErrors lists missing header fields', () => {
-  assert.deepEqual(headerErrors({ incident_date: '', group_type: '', process_type: '', responsible_person: '' }).sort(), ['group_type', 'incident_date', 'process_type', 'responsible_person']);
+  assert.deepEqual(headerErrors({ incident_date: '', group_type: '', process_type: '', incident_details: ' ', responsible_person: '' }).sort(), ['group_type', 'incident_date', 'incident_details', 'process_type', 'responsible_person']);
   assert.deepEqual(headerErrors(header), []);
 });
 
@@ -58,6 +58,7 @@ test('buildRows makes one row per entry sharing the event header', () => {
   assert.equal(rows[0].likelihood, 3);
   assert.equal(rows[0].resolution_status, 'Open');
   assert.equal('guideline' in rows[0], false);
+  assert.ok(rows.every((r) => r.incident_details === 'รายละเอียดเหตุการณ์'), 'details come from the event, once for all entries');
 });
 
 test('eventMessage lists each entry with its score', () => {
@@ -78,10 +79,34 @@ test('impactColor grades the scale from green (mild) to red (severe), like the o
   assert.ok(impactColor('A', 'Clinic').active.includes('35%'));
 });
 
-test('eventMessage includes an escaped excerpt of each entry detail', () => {
-  const e = { ...filled('สิ่งส่งตรวจ Hemolysis'), incident_details: 'พบ <b>hemolysis</b> ' + 'ก'.repeat(200) };
-  const msg = eventMessage(header, [e]);
+test('eventMessage shows the event details once, escaped and shortened', () => {
+  const h = { ...header, incident_details: 'พบ <b>hemolysis</b> ' + 'ก'.repeat(300) };
+  const msg = eventMessage(h, [filled('สิ่งส่งตรวจ Hemolysis'), filled('น้ำประปาไม่ไหล')]);
   assert.match(msg, /พบ &lt;b&gt;hemolysis&lt;\/b&gt;/);
+  assert.equal(msg.split('hemolysis&lt;').length - 1, 1);
   assert.ok(msg.includes('…'));
-  assert.ok(!msg.includes('ก'.repeat(150)));
+  assert.ok(!msg.includes('ก'.repeat(250)));
+});
+
+test('likelihoodColor grades 1 (rare) green to 5 (frequent) red', () => {
+  const hue = (c: string) => Number(/hsl\((\d+(?:\.\d+)?)/.exec(c)![1]);
+  assert.equal(hue(likelihoodColor(1).bg), 120);
+  assert.equal(hue(likelihoodColor(3).bg), 60);
+  assert.equal(hue(likelihoodColor(5).bg), 0);
+});
+
+test('formProgress counts filled required fields of the event and every entry', () => {
+  const blank = { incident_date: '2026-12-10', group_type: '', process_type: '', incident_details: '', responsible_person: '' };
+  assert.deepEqual(formProgress(blank, [emptyEntry()]), { filled: 1, total: 10, percent: 10 });
+  assert.deepEqual(formProgress(header, [filled('สิ่งส่งตรวจ Hemolysis'), filled('น้ำประปาไม่ไหล')]), { filled: 15, total: 15, percent: 100 });
+  assert.equal(formProgress(header, [filled('สิ่งส่งตรวจ Hemolysis'), emptyEntry()]).percent, 67);
+});
+
+test('normalizeDraft moves details from an older draft entry up to the event', () => {
+  const old = { incident_date: '2026-12-10', group_type: 'Miss', process_type: 'Analytical', responsible_person: '' } as any;
+  const entries = [{ ...emptyEntry(), incident_details: 'จาก draft เก่า' } as any, emptyEntry()];
+  const result = normalizeDraft(old, entries);
+  assert.equal(result.header.incident_details, 'จาก draft เก่า');
+  assert.ok(result.entries.every((e: any) => !('incident_details' in e)));
+  assert.equal(normalizeDraft({ ...header }, [emptyEntry()]).header.incident_details, 'รายละเอียดเหตุการณ์');
 });
