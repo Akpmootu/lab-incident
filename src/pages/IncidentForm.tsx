@@ -32,10 +32,10 @@ const isPristine = (header: EventHeader, entries: RiskEntry[]) =>
   && entries.every((entry) => !entry.item && !entry.incident_details && !entry.initial_response && !entry.impact_level && !entry.likelihood && !entry.causing_department);
 const newEventId = () => `EVT-${today().replace(/-/g, "")}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
-function loadDraft(): { header: EventHeader; entries: RiskEntry[] } | null {
+function loadDraft(): { header: EventHeader; entries: RiskEntry[]; eventId: string | null } | null {
   try {
     const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
-    if (draft?.version === DRAFT_VERSION && draft.header && Array.isArray(draft.entries) && draft.entries.length) return { header: { ...emptyHeader(), ...draft.header }, entries: draft.entries.map((entry: RiskEntry) => ({ ...emptyEntry(), ...entry })) };
+    if (draft?.version === DRAFT_VERSION && draft.header && Array.isArray(draft.entries) && draft.entries.length) return { header: { ...emptyHeader(), ...draft.header }, entries: draft.entries.map((entry: RiskEntry) => ({ ...emptyEntry(), ...entry })), eventId: typeof draft.eventId === "string" ? draft.eventId : null };
     if (draft) localStorage.removeItem(DRAFT_KEY); // draft from the old step-by-step form
   } catch { localStorage.removeItem(DRAFT_KEY); }
   return null;
@@ -69,7 +69,9 @@ export default function IncidentForm() {
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [flushed, setFlushed] = useState(false);
   const hydrated = useRef(false);
-  const eventIdRef = useRef<string | null>(null);
+  // One id per filled-in form, kept in the draft: retries, double clicks and a second tab on the same draft all send the same event.
+  const eventIdRef = useRef<string | null>(initial?.eventId ?? null);
+  const savingRef = useRef(false);
   const topRef = useRef<HTMLDivElement>(null);
 
   const refreshPopularity = async () => {
@@ -109,7 +111,8 @@ export default function IncidentForm() {
   useEffect(() => {
     if (!hydrated.current || mode === "saved") return;
     if (isPristine(header, entries)) { localStorage.removeItem(DRAFT_KEY); setDraftSavedAt(null); return; }
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: DRAFT_VERSION, header, entries }));
+    eventIdRef.current = eventIdRef.current || newEventId();
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: DRAFT_VERSION, eventId: eventIdRef.current, header, entries }));
     setDraftSavedAt(new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }));
   }, [header, entries, mode]);
 
@@ -164,6 +167,8 @@ export default function IncidentForm() {
   };
 
   const save = async () => {
+    if (savingRef.current) return; // a second click before the button re-renders as disabled
+    savingRef.current = true;
     setSaving(true); setSaveError("");
     eventIdRef.current = eventIdRef.current || newEventId(); // the same id on every retry, so the API can skip rows it already has
     const eventId = eventIdRef.current;
@@ -189,7 +194,7 @@ export default function IncidentForm() {
     } catch (error: any) {
       localStorage.setItem(PENDING_KEY, JSON.stringify({ data: { entries: rows }, queuedAt: new Date().toISOString(), status: isOffline ? "pending" : "error" }));
       setSaveError(isOffline ? "ออฟไลน์อยู่ ระบบเก็บข้อมูลไว้ในเครื่องและจะส่งให้อัตโนมัติเมื่อกลับมาออนไลน์" : `บันทึกไม่สำเร็จ: ${error?.message || "ไม่ทราบสาเหตุ"} (เก็บสำเนาไว้ในเครื่องแล้ว กดยืนยันอีกครั้งเพื่อลองใหม่)`);
-    } finally { setSaving(false); }
+    } finally { savingRef.current = false; setSaving(false); }
   };
 
   const startNew = () => {
