@@ -105,6 +105,8 @@ export default function IncidentForm() {
   const [errors, setErrors] = useState<Record<string, boolean>>({});
   const [inlineError, setInlineError] = useState("");
   const [riskItemSearch, setRiskItemSearch] = useState("");
+  const [riskTab, setRiskTab] = useState<"Clinic" | "Non-clinic" | "custom">("Clinic");
+  const [riskTypeAutoSwitched, setRiskTypeAutoSwitched] = useState(false);
   const [riskItemPopularity, setRiskItemPopularity] = useState<
     Record<string, number>
   >({});
@@ -149,8 +151,22 @@ export default function IncidentForm() {
   }, []);
 
   useEffect(() => {
+    if (step !== 2) return;
+    setRiskTab(formData.other_risk_item ? "custom" : formData.risk_type === "Non-clinic" ? "Non-clinic" : "Clinic");
+    setRiskTypeAutoSwitched(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  useEffect(() => {
+    const heading = document.getElementById("step-heading");
+    if (heading) {
+      const top = heading.getBoundingClientRect().top + window.scrollY - 110; // clear the fixed header
+      if (top < window.scrollY) window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
+    // Skip auto-focus on touch screens so the keyboard does not cover the options.
+    const touch = window.matchMedia("(pointer: coarse)").matches;
     const firstField = document.querySelector(`[data-step-field="${step}"]`) as HTMLElement | null;
-    if (firstField) window.setTimeout(() => firstField.focus(), 180);
+    if (firstField && !touch) window.setTimeout(() => firstField.focus({ preventScroll: true }), 180);
   }, [step]);
 
   useEffect(() => {
@@ -354,30 +370,32 @@ export default function IncidentForm() {
       .sort((a, b) => (riskItemPopularity[b] || 0) - (riskItemPopularity[a] || 0));
   };
 
-  const getRiskItemGroups = () => {
-    const clinicItems = formData.process_type
-      ? RISK_ITEMS[formData.process_type as keyof typeof RISK_ITEMS] || []
-      : [...RISK_ITEMS["Pre-analytical"], ...RISK_ITEMS.Analytical, ...RISK_ITEMS["Post-analytical"]];
-    const nonClinicItems = RISK_ITEMS["Non-clinic"];
-    const known = new Set([...RISK_ITEMS["Pre-analytical"], ...RISK_ITEMS.Analytical, ...RISK_ITEMS["Post-analytical"], ...nonClinicItems]);
-    const groups = [
-      { key: "Clinic", title: `รายการความเสี่ยง Clinic${formData.process_type ? ` · ${formData.process_type}` : ""}`, icon: "fa-solid fa-stethoscope", riskType: "Clinic", items: sortAndSearch(clinicItems) },
-      { key: "Non-clinic", title: "รายการความเสี่ยง Non-clinic", icon: "fa-solid fa-building", riskType: "Non-clinic", items: sortAndSearch(nonClinicItems) },
-      { key: "custom", title: "รายการอื่นๆ ที่เคยบันทึก", icon: "fa-solid fa-clock-rotate-left", riskType: "", items: sortAndSearch(customRiskItems.filter((item) => !known.has(item))) },
+  const ALL_CLINIC_ITEMS = [...RISK_ITEMS["Pre-analytical"], ...RISK_ITEMS.Analytical, ...RISK_ITEMS["Post-analytical"]];
+  const clinicTabItems = formData.process_type
+    ? RISK_ITEMS[formData.process_type as keyof typeof RISK_ITEMS] || []
+    : ALL_CLINIC_ITEMS;
+  const pastCustomItems = customRiskItems
+    .filter((item) => !ALL_CLINIC_ITEMS.includes(item) && !RISK_ITEMS["Non-clinic"].includes(item))
+    .sort((a, b) => (riskItemPopularity[b] || 0) - (riskItemPopularity[a] || 0));
+
+  /** Search runs across every category; each result keeps the risk type it belongs to. */
+  const searchResults = () => {
+    const query = riskItemSearch.trim().toLowerCase();
+    const pool: { item: string; riskType: "Clinic" | "Non-clinic"; tag: string }[] = [
+      ...(["Pre-analytical", "Analytical", "Post-analytical"] as const).flatMap((process) => RISK_ITEMS[process].map((item) => ({ item, riskType: "Clinic" as const, tag: `Clinic · ${process}` }))),
+      ...RISK_ITEMS["Non-clinic"].map((item) => ({ item, riskType: "Non-clinic" as const, tag: "Non-clinic" })),
     ];
-    if (formData.risk_type === "Non-clinic") groups.unshift(groups.splice(1, 1)[0]);
-    return groups.filter((group) => group.items.length > 0);
+    return pool.filter((entry) => entry.item.toLowerCase().includes(query)).sort((a, b) => (riskItemPopularity[b.item] || 0) - (riskItemPopularity[a.item] || 0));
   };
 
-  const getRiskFrequencyStyle = (item: string) => {
-    const count = Number(riskItemPopularity[item] || 0);
-    const max = Math.max(1, ...Object.values(riskItemPopularity).map(Number));
-    const ratio = count / max;
-    if (ratio >= 0.75) return { badge: 'bg-red-100 text-red-700 ring-red-200', label: 'ใช้บ่อยมาก' };
-    if (ratio >= 0.5) return { badge: 'bg-orange-100 text-orange-700 ring-orange-200', label: 'ใช้บ่อย' };
-    if (ratio >= 0.25) return { badge: 'bg-amber-100 text-amber-700 ring-amber-200', label: 'ใช้ปานกลาง' };
-    return { badge: 'bg-emerald-100 text-emerald-700 ring-emerald-200', label: count ? 'ใช้น้อย' : 'ยังไม่มีประวัติ' };
+  const selectRiskItem = (item: string, riskType: "Clinic" | "Non-clinic") => {
+    handleRadioChange(item);
+    if (riskType !== formData.risk_type) {
+      setFormData((prev) => ({ ...prev, risk_type: riskType, impact_level: "" }));
+      setRiskTypeAutoSwitched(true);
+    }
   };
+
 
   const renderStepIndicator = () => (
     <div className="mb-10 px-2 sm:px-8">
@@ -447,7 +465,7 @@ export default function IncidentForm() {
       <div className="p-6 md:p-8">
         {renderStepIndicator()}
         <div className="mb-6 flex items-end justify-between gap-4 border-b border-slate-100 pb-5">
-          <div><p className="text-xs font-bold uppercase tracking-[.16em] text-maroon-700">ขั้นตอนที่ {step} จาก 6</p><h3 className="mt-1 text-xl font-bold text-slate-900">{STEP_META[step - 1].label}</h3><p className="mt-1 text-sm text-slate-500">{STEP_META[step - 1].description}</p></div>
+          <div id="step-heading"><p className="text-xs font-bold uppercase tracking-[.16em] text-maroon-700">ขั้นตอนที่ {step} จาก 6</p><h3 className="mt-1 text-xl font-bold text-slate-900">{STEP_META[step - 1].label}</h3><p className="mt-1 text-sm text-slate-500">{STEP_META[step - 1].description}</p></div>
           {step < 6 && <span className={cn("rounded-full px-3 py-1.5 text-xs font-bold", missingForStep(step) ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700")}>{missingForStep(step) ? `ค้าง ${missingForStep(step)} ช่อง` : "ครบแล้ว"}</span>}
         </div>
         {inlineError && <div className="mb-6 flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800" role="alert"><i className="fa-solid fa-circle-exclamation" />{inlineError}</div>}
@@ -619,100 +637,132 @@ export default function IncidentForm() {
             )}
 
             {/* Step 2: Risk Items */}
-            {step === 2 && (
-              <div className="space-y-6">
-                <div className="bg-maroon-50 text-maroon-800 p-4 rounded-xl flex items-start gap-3 border border-maroon-100">
-                  <i className="fa-solid fa-circle-info mt-1"></i>
-                  <div>
-                    <p className="font-medium">
-                      บัญชีความเสี่ยง (
-                      {[formData.process_type, formData.risk_type].filter(Boolean).join(" · ")}
-                      )
-                    </p>
-                    <p className="text-sm opacity-80">กรุณาเลือก 1 รายการ · รายการแบ่งเป็นหมวด Clinic และ Non-clinic (เลือกรายการจากอีกหมวด ระบบจะปรับประเภทความเสี่ยงให้อัตโนมัติ)</p>
+            {step === 2 && (() => {
+              const searching = riskItemSearch.trim().length > 0;
+              const tabItems = sortAndSearch(riskTab === "Non-clinic" ? RISK_ITEMS["Non-clinic"] : clinicTabItems);
+              const topUsed = new Set(tabItems.filter((item) => (riskItemPopularity[item] || 0) > 0).slice(0, 3));
+              const selected = formData.risk_items[0] || formData.other_risk_item;
+              const tabs = [
+                { id: "Clinic" as const, label: "Clinic", sub: formData.process_type || "ทุกขั้นตอน", icon: "fa-solid fa-stethoscope", count: clinicTabItems.length },
+                { id: "Non-clinic" as const, label: "Non-clinic", sub: "ทั่วไป", icon: "fa-solid fa-building", count: RISK_ITEMS["Non-clinic"].length },
+                { id: "custom" as const, label: "ระบุเอง", sub: "ไม่มีในรายการ", icon: "fa-solid fa-pen", count: null },
+              ];
+              const renderRow = (item: string, riskType: "Clinic" | "Non-clinic", tag?: string) => {
+                const isSelected = formData.risk_items.includes(item);
+                const count = riskItemPopularity[item] || 0;
+                return (
+                  <button
+                    key={`${riskType}-${item}`}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => selectRiskItem(item, riskType)}
+                    className={cn(
+                      "flex w-full min-h-[52px] items-center gap-3 rounded-xl border px-4 py-3 text-left transition",
+                      isSelected ? "border-maroon-500 bg-maroon-50 ring-2 ring-maroon-500/15" : "border-slate-200 bg-white hover:border-maroon-200 hover:bg-maroon-50/40",
+                    )}
+                  >
+                    <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", isSelected ? "border-maroon-600 bg-maroon-600" : "border-slate-300")}>
+                      {isSelected && <span className="h-2 w-2 rounded-full bg-white" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block text-sm leading-6", isSelected ? "font-semibold text-maroon-900" : "text-slate-700")}>{item}</span>
+                      {tag && <span className="mt-0.5 block text-[11px] font-semibold text-slate-400">{tag}</span>}
+                    </span>
+                    {topUsed.has(item) && !tag && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700 ring-1 ring-amber-200">ใช้บ่อย</span>}
+                    {count > 0 && <span className="shrink-0 text-[11px] font-medium text-slate-400">{count} ครั้ง</span>}
+                  </button>
+                );
+              };
+              return (
+                <div className="space-y-5">
+                  <div className="relative">
+                    <i className="fa-solid fa-search absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                    <input
+                      type="search"
+                      data-step-field="2"
+                      placeholder="ค้นหารายการความเสี่ยงจากทุกหมวด..."
+                      value={riskItemSearch}
+                      onChange={(e) => setRiskItemSearch(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm outline-none transition focus:border-maroon-500 focus:bg-white focus:ring-4 focus:ring-maroon-500/10"
+                    />
                   </div>
-                </div>
 
-                <div className="relative">
-                  <i className="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                  <input
-                    type="text"
-                    data-step-field="2"
-                    placeholder="ค้นหารายการความเสี่ยง..."
-                    value={riskItemSearch}
-                    onChange={(e) => setRiskItemSearch(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-maroon-500 focus:ring-1 focus:ring-maroon-500 transition-all text-sm"
-                  />
-                </div>
-                {Object.entries(riskItemPopularity).filter(([, count]) => Number(count) > 0).slice(0, 3).length > 0 && <p className="text-xs text-slate-500"><i className="fa-solid fa-sparkles mr-1 text-amber-500" />แนะนำจากรายการที่พบบ่อย — รายการด้านล่างเรียงตามความถี่การบันทึก</p>}
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500"><span className="font-semibold">ความถี่การบันทึก:</span><span className="rounded-full bg-red-100 px-2 py-1 text-red-700">มาก</span><span className="rounded-full bg-orange-100 px-2 py-1 text-orange-700">บ่อย</span><span className="rounded-full bg-amber-100 px-2 py-1 text-amber-700">ปานกลาง</span><span className="rounded-full bg-emerald-100 px-2 py-1 text-emerald-700">น้อย</span></div>
-
-                <div
-                  className={cn(
-                    "space-y-4 max-h-[480px] overflow-y-auto pr-2",
-                    errors.risk_items &&
-                      "p-2 border border-red-300 rounded-xl shake",
-                  )}
-                >
-                  {getRiskItemGroups().map((group) => (
-                    <div key={group.key} className="space-y-2">
-                      <div className={cn("sticky top-0 z-10 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold", group.riskType && group.riskType === formData.risk_type ? "bg-maroon-700 text-white" : "bg-slate-100 text-slate-600")}>
-                        <i className={group.icon} aria-hidden="true"></i>
-                        <span>{group.title}</span>
-                        {group.riskType && group.riskType === formData.risk_type && <span className="ml-auto rounded-full bg-white/20 px-2 py-0.5 text-[10px]">ตรงกับประเภทที่เลือก</span>}
-                        <span className={cn("rounded-full px-2 py-0.5 text-[10px]", group.riskType && group.riskType === formData.risk_type ? "bg-white/20" : "ml-auto bg-white")}>{group.items.length}</span>
-                      </div>
-                      {group.items.map((item) => (
-                      <label
-                        key={item}
-                        className={cn(
-                          "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                          formData.risk_items.includes(item)
-                            ? "bg-maroon-50 border-maroon-200"
-                            : "bg-white border-slate-200 hover:bg-slate-50",
-                        )}
-                      >
-                        <div className="relative flex items-center mt-0.5">
-                          <input
-                            type="radio"
-                            name="risk_item"
-                            className="peer h-5 w-5 cursor-pointer appearance-none rounded-full border border-slate-300 checked:border-maroon-600 checked:bg-maroon-600 transition-all"
-                            checked={formData.risk_items.includes(item)}
-                            onChange={() => { handleRadioChange(item); if (group.riskType && group.riskType !== formData.risk_type) { setFormData((prev) => ({ ...prev, risk_type: group.riskType, impact_level: "" })); } }}
-                          />
-                          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white opacity-0 peer-checked:opacity-100 pointer-events-none"></div>
-                        </div>
-                        <span className={cn("min-w-0 flex-1 text-sm", formData.risk_items.includes(item) ? "text-maroon-900 font-medium" : "text-slate-700")}>{item}</span>
-                        <span className={cn("shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ring-1 ring-inset", getRiskFrequencyStyle(item).badge)} title={getRiskFrequencyStyle(item).label}><i className="fa-solid fa-chart-simple mr-1" />{riskItemPopularity[item] || 0} ครั้ง</span>
-                      </label>
+                  {!searching && (
+                    <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 p-1.5" role="tablist" aria-label="หมวดรายการความเสี่ยง">
+                      {tabs.map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={riskTab === tab.id}
+                          onClick={() => setRiskTab(tab.id)}
+                          className={cn("flex flex-col items-center gap-0.5 rounded-xl px-2 py-2.5 text-center transition sm:flex-row sm:justify-center sm:gap-2", riskTab === tab.id ? "bg-white text-maroon-700 shadow-sm" : "text-slate-500 hover:text-slate-800")}
+                        >
+                          <i className={cn(tab.icon, "text-sm")} aria-hidden="true"></i>
+                          <span className="text-sm font-bold">{tab.label}</span>
+                          <span className="text-[11px] font-medium opacity-70">{tab.sub}{tab.count !== null ? ` · ${tab.count}` : ""}</span>
+                        </button>
                       ))}
                     </div>
-                  ))}
-                  {getRiskItemGroups().length === 0 && (
-                    <div className="text-center py-4 text-slate-500 text-sm">
-                      ไม่พบรายการความเสี่ยงที่ค้นหา
-                    </div>
                   )}
-                </div>
 
-                <div className="floating-label-group bg-slate-50 rounded-xl border border-slate-200">
-                  <input
-                    type="text"
-                    id="other_risk_item"
-                    value={formData.other_risk_item}
-                    onChange={(e) => {
-                      handleInputChange("other_risk_item", e.target.value);
-                      if (e.target.value) {
-                        setFormData((prev) => ({ ...prev, risk_items: [] }));
-                      }
-                    }}
-                    className="w-full bg-transparent outline-none text-slate-800"
-                    placeholder=" "
-                  />
-                  <label htmlFor="other_risk_item">รายการอื่นๆ (ถ้ามี)</label>
+                  <div className={cn("space-y-2", errors.risk_items && "rounded-xl p-1 ring-2 ring-red-300 shake")} role="radiogroup" aria-label="รายการความเสี่ยง">
+                    {searching ? (
+                      <>
+                        <p className="text-xs font-semibold text-slate-500">ผลการค้นหา {searchResults().length} รายการ</p>
+                        {searchResults().map((entry) => renderRow(entry.item, entry.riskType, entry.tag))}
+                        {searchResults().length === 0 && (
+                          <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+                            ไม่พบ “{riskItemSearch}”
+                            <button type="button" onClick={() => { handleInputChange("other_risk_item", riskItemSearch.trim()); setFormData((prev) => ({ ...prev, risk_items: [] })); setRiskItemSearch(""); setRiskTab("custom"); }} className="mt-3 block w-full rounded-lg bg-maroon-700 px-4 py-2 text-sm font-bold text-white hover:bg-maroon-800">ใช้ “{riskItemSearch.trim()}” เป็นรายการที่ระบุเอง</button>
+                          </div>
+                        )}
+                      </>
+                    ) : riskTab === "custom" ? (
+                      <div className="space-y-4 rounded-2xl border border-slate-200 p-4">
+                        <label htmlFor="other_risk_item" className="block text-sm font-bold text-slate-700">ระบุรายการความเสี่ยงที่ไม่มีในบัญชี</label>
+                        <input
+                          type="text"
+                          id="other_risk_item"
+                          value={formData.other_risk_item}
+                          onChange={(e) => {
+                            handleInputChange("other_risk_item", e.target.value);
+                            if (e.target.value) setFormData((prev) => ({ ...prev, risk_items: [] }));
+                          }}
+                          placeholder="เช่น ฉลากสิ่งส่งตรวจหลุด"
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm outline-none focus:border-maroon-500 focus:bg-white focus:ring-4 focus:ring-maroon-500/10"
+                        />
+                        {pastCustomItems.length > 0 && (
+                          <div>
+                            <p className="mb-2 text-xs font-semibold text-slate-500">เคยระบุไว้ก่อนหน้า (กดเพื่อใช้)</p>
+                            <div className="flex flex-wrap gap-2">
+                              {pastCustomItems.slice(0, 12).map((item) => (
+                                <button key={item} type="button" onClick={() => { handleInputChange("other_risk_item", item); setFormData((prev) => ({ ...prev, risk_items: [] })); }} className={cn("rounded-full border px-3 py-1.5 text-xs font-medium transition", formData.other_risk_item === item ? "border-maroon-500 bg-maroon-50 text-maroon-800" : "border-slate-200 text-slate-600 hover:border-maroon-200")}>{item}</button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      tabItems.map((item) => renderRow(item, riskTab === "Non-clinic" ? "Non-clinic" : "Clinic"))
+                    )}
+                  </div>
+
+                  {selected ? (
+                    <div className="sticky bottom-3 z-10 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/95 px-4 py-3 text-sm text-emerald-900 shadow-lg backdrop-blur">
+                      <i className="fa-solid fa-circle-check mt-0.5 text-emerald-600" aria-hidden="true"></i>
+                      <div className="min-w-0">
+                        <p><b>เลือกแล้ว:</b> {selected}</p>
+                        {riskTypeAutoSwitched && <p className="mt-0.5 text-xs text-emerald-700">ประเภทความเสี่ยงถูกปรับเป็น <b>{formData.risk_type}</b> ตามรายการที่เลือก</p>}
+                      </div>
+                    </div>
+                  ) : errors.risk_items ? (
+                    <p className="flex items-center gap-1 text-xs font-medium text-red-500"><i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกรายการความเสี่ยง 1 รายการ</p>
+                  ) : null}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Step 3: Details */}
             {step === 3 && (
