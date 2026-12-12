@@ -87,7 +87,7 @@ const RISK_ITEMS = {
 const IMPACT_LEVELS_CLINIC = ["A", "B", "C", "D", "E", "F", "G", "H", "I"];
 const IMPACT_LEVELS_NON_CLINIC = ["0", "1", "2", "3", "4"];
 const STEP_META = [
-  { num: 1, label: "ประเภทเหตุการณ์", description: "ระบุวันและลักษณะของเหตุการณ์" },
+  { num: 1, label: "ประเภทเหตุการณ์", description: "เลือกกลุ่ม ขั้นตอน และประเภทความเสี่ยง" },
   { num: 2, label: "รายการความเสี่ยง", description: "เลือกเหตุการณ์ที่ตรงกับบริบท" },
   { num: 3, label: "รายละเอียด", description: "เล่าเหตุการณ์และการแก้ไขเบื้องต้น" },
   { num: 4, label: "ระดับผลกระทบ", description: "ประเมินความรุนแรงและแนวทางป้องกัน" },
@@ -210,9 +210,9 @@ export default function IncidentForm() {
 
     if (step === 1) {
       if (!formData.incident_date) newErrors.incident_date = true;
+      if (!formData.group_type) newErrors.group_type = true;
+      if (!formData.process_type) newErrors.process_type = true;
       if (!formData.risk_type) newErrors.risk_type = true;
-      if (formData.risk_type === "Clinic" && !formData.process_type)
-        newErrors.process_type = true;
     } else if (step === 2) {
       if (formData.risk_items.length === 0 && !formData.other_risk_item)
         newErrors.risk_items = true;
@@ -224,7 +224,6 @@ export default function IncidentForm() {
       if (!formData.initial_response) newErrors.initial_response = true;
     } else if (step === 4) {
       if (!formData.impact_level) newErrors.impact_level = true;
-      if (!formData.group_type) newErrors.group_type = true;
       if (!formData.guideline) newErrors.guideline = true;
     } else if (step === 5) {
       if (!formData.responsible_person) newErrors.responsible_person = true;
@@ -243,10 +242,10 @@ export default function IncidentForm() {
   };
 
   const missingForStep = (stepNumber: number) => {
-    if (stepNumber === 1) return [!formData.incident_date, !formData.risk_type, formData.risk_type === "Clinic" && !formData.process_type].filter(Boolean).length;
+    if (stepNumber === 1) return [!formData.incident_date, !formData.group_type, !formData.process_type, !formData.risk_type].filter(Boolean).length;
     if (stepNumber === 2) return [formData.risk_items.length === 0 && !formData.other_risk_item].filter(Boolean).length;
     if (stepNumber === 3) return [!formData.incident_details, !formData.initial_response].filter(Boolean).length;
-    if (stepNumber === 4) return [!formData.impact_level, !formData.group_type, !formData.guideline].filter(Boolean).length;
+    if (stepNumber === 4) return [!formData.impact_level, !formData.guideline].filter(Boolean).length;
     if (stepNumber === 5) return [!formData.responsible_person, !formData.causing_department].filter(Boolean).length;
     return 0;
   };
@@ -337,10 +336,10 @@ export default function IncidentForm() {
 
   const getRiskItemsList = () => {
     let items: string[] = [];
-    if (formData.risk_type === "Non-clinic") items = RISK_ITEMS["Non-clinic"];
-    else if (formData.process_type)
-      items =
-        RISK_ITEMS[formData.process_type as keyof typeof RISK_ITEMS] || [];
+    const processItems = formData.process_type
+      ? RISK_ITEMS[formData.process_type as keyof typeof RISK_ITEMS] || []
+      : [];
+    items = Array.from(new Set([...processItems, ...RISK_ITEMS["Non-clinic"]]));
 
     const customItems = customRiskItems.filter((item) => !items.includes(item));
     // Sort by popularity
@@ -485,7 +484,69 @@ export default function IncidentForm() {
 
                 <div className="space-y-3">
                   <label className="block text-sm font-bold text-slate-700">
-                    ประเภทความเสี่ยง <span className="text-red-500">*</span>
+                    1. ประเภทกลุ่ม <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex gap-4">
+                    {["Miss", "Near Miss"].map((type) => (
+                      <button
+                        key={type}
+                        onClick={() => handleInputChange("group_type", type)}
+                        className={cn(
+                          "flex-1 py-3 px-4 rounded-xl border-2 font-medium transition-all",
+                          formData.group_type === type
+                            ? "border-maroon-500 bg-maroon-50 text-maroon-700 shadow-sm"
+                            : cn(
+                                "border-slate-200 text-slate-600 hover:bg-slate-50",
+                                errors.group_type && "border-red-300 shake",
+                              ),
+                        )}
+                      >
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                  {errors.group_type && (
+                    <p className="text-red-500 text-xs font-medium flex items-center gap-1">
+                      <i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกประเภทกลุ่ม
+                    </p>
+                  )}
+                  {formData.group_type === "Near Miss" && <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50 px-4 py-3 text-xs leading-5 text-violet-800"><i className="fa-solid fa-lightbulb mr-2" /><b>คำแนะนำ:</b> บันทึกจุดที่ตรวจพบก่อนเกิดผลกระทบ และระบุแนวทางป้องกันเพื่อให้ทีมเรียนรู้จากเหตุการณ์นี้</div>}
+                </div>
+
+                <div className="space-y-3">
+                  <label className="block text-sm font-bold text-slate-700">
+                    2. ขั้นตอนอุบัติการณ์ <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {PROCESS_TYPES.map((type) => (
+                      <button
+                        key={type.id}
+                        onClick={() => handleInputChange("process_type", type.id)}
+                        className={cn(
+                          "flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 text-center",
+                          formData.process_type === type.id
+                            ? "border-maroon-500 bg-maroon-50 text-maroon-700 shadow-sm"
+                            : cn(
+                                "border-slate-200 hover:border-slate-300 text-slate-600",
+                                errors.process_type && "border-red-300 shake",
+                              ),
+                        )}
+                      >
+                        <i className={cn(type.icon, "text-2xl mb-1")}></i>
+                        <span className="font-medium text-sm">{type.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {errors.process_type && (
+                    <p className="text-red-500 text-xs font-medium flex items-center gap-1">
+                      <i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกขั้นตอนอุบัติการณ์
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  <label className="block text-sm font-bold text-slate-700">
+                    3. ประเภทความเสี่ยง <span className="text-red-500">*</span>
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {RISK_TYPES.map((type) => (
@@ -493,8 +554,6 @@ export default function IncidentForm() {
                         key={type.id}
                         onClick={() => {
                           handleInputChange("risk_type", type.id);
-                          if (type.id === "Non-clinic")
-                            handleInputChange("process_type", "");
                         }}
                         className={cn(
                           "relative flex flex-col gap-3 p-5 rounded-2xl border-2 transition-all duration-200 text-left group overflow-hidden",
@@ -543,41 +602,6 @@ export default function IncidentForm() {
                   )}
                 </div>
 
-                {formData.risk_type === "Clinic" && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    className="pt-4 border-t border-slate-100"
-                  >
-                    <label className="block text-sm font-medium text-slate-700 mb-3">
-                      ขั้นตอนอุบัติการณ์
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {PROCESS_TYPES.map((type) => (
-                        <button
-                          key={type.id}
-                          onClick={() =>
-                            handleInputChange("process_type", type.id)
-                          }
-                          className={cn(
-                            "flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 text-center",
-                            formData.process_type === type.id
-                              ? "border-maroon-500 bg-maroon-50 text-maroon-700 shadow-sm"
-                              : cn(
-                                  "border-slate-200 hover:border-slate-300 text-slate-600",
-                                  errors.process_type && "border-red-300 shake",
-                                ),
-                          )}
-                        >
-                          <i className={cn(type.icon, "text-2xl mb-1")}></i>
-                          <span className="font-medium text-sm">
-                            {type.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
               </div>
             )}
 
@@ -589,9 +613,7 @@ export default function IncidentForm() {
                   <div>
                     <p className="font-medium">
                       บัญชีความเสี่ยง (
-                      {formData.risk_type === "Clinic"
-                        ? formData.process_type
-                        : "ทั่วไป"}
+                      {[formData.process_type, formData.risk_type].filter(Boolean).join(" · ")}
                       )
                     </p>
                     <p className="text-sm opacity-80">กรุณาเลือก 1 รายการ</p>
@@ -782,31 +804,6 @@ export default function IncidentForm() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-3">
-                    การจัดกลุ่ม
-                  </label>
-                  <div className="flex gap-4">
-                    {["Miss", "Near Miss"].map((type) => (
-                      <button
-                        key={type}
-                        onClick={() => handleInputChange("group_type", type)}
-                        className={cn(
-                          "flex-1 py-3 px-4 rounded-xl border-2 font-medium transition-all",
-                          formData.group_type === type
-                            ? "border-maroon-500 bg-maroon-50 text-maroon-700 shadow-sm"
-                            : cn(
-                                "border-slate-200 text-slate-600 hover:bg-slate-50",
-                                errors.group_type && "border-red-300 shake",
-                              ),
-                        )}
-                      >
-                        {type}
-                      </button>
-                    ))}
-                  </div>
-                  {formData.group_type === "Near Miss" && <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50 px-4 py-3 text-xs leading-5 text-violet-800"><i className="fa-solid fa-lightbulb mr-2" /><b>คำแนะนำ:</b> บันทึกจุดที่ตรวจพบก่อนเกิดผลกระทบ และระบุแนวทางป้องกันเพื่อให้ทีมเรียนรู้จากเหตุการณ์นี้</div>}
-                </div>
 
                 <div className="space-y-1">
                   <div
