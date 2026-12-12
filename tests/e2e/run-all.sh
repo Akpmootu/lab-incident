@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Browser checks for the built app. Needs `npm run build` and `npx vite preview --port 4173` running
+# (or set BASE_URL). Uses the globally available Playwright; screenshots go to SHOT_DIR (default: os tmpdir).
+cd "$(dirname "$0")"
+status=0
+for t in form fixes detail fab matrix-item dup; do
+  out=$(node "$t.cjs" 2>&1); code=$?
+  echo "== $t: $(echo "$out" | grep -E 'RESULT' | tail -1)"
+  echo "$out" | grep -E '^FAIL' || true
+  [ $code -ne 0 ] && status=1
+done
+out=$(W=390 node form.cjs 2>&1) || status=1
+echo "== form (390px): $(echo "$out" | grep RESULT | tail -1)"
+exit $status
