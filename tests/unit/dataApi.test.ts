@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareNewIncidents, dropExistingEntries, INCIDENT_HEADERS } from '../../api/data.ts';
+import { prepareNewIncidents, dropExistingEntries, laterDuplicateRows, INCIDENT_HEADERS } from '../../api/data.ts';
 
 const now = '2026-12-12T03:00:00.000Z';
 
@@ -30,4 +30,12 @@ test('dropExistingEntries skips rows whose event_id + entry_no are already in th
   const existing = [['id', ...Array(28).fill(''), 'event_id', 'entry_no'], ['x1', ...Array(28).fill(''), 'EVT-1', '1']];
   const rows = [{ event_id: 'EVT-1', entry_no: 1 }, { event_id: 'EVT-1', entry_no: 2 }, { incident_date: 'old single' }];
   assert.deepEqual(dropExistingEntries(rows, existing).map((r) => r.entry_no ?? 'single'), [2, 'single']);
+});
+
+test('laterDuplicateRows finds rows written by this request whose event_id + entry_no already appear earlier', () => {
+  const pad = (id: string, ev: string, no: string) => [id, ...Array(28).fill(''), ev, no];
+  const values = [['id'], pad('a1', 'EVT-1', '1'), pad('b1', 'EVT-1', '1'), pad('b2', 'EVT-1', '2'), pad('a2', 'EVT-1', '2'), pad('c1', 'EVT-2', '1')];
+  assert.deepEqual(laterDuplicateRows(values, ['b1', 'b2']), [3]); // b1 (sheet row 3) duplicates a1; b2 is first for entry 2
+  assert.deepEqual(laterDuplicateRows(values, ['a1', 'a2']), [5]); // a2 (sheet row 5) duplicates b2
+  assert.deepEqual(laterDuplicateRows(values, ['c1']), []);
 });
