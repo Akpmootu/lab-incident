@@ -1,10 +1,10 @@
 import { GoogleAuth } from 'google-auth-library';
 import { randomUUID } from 'node:crypto';
 
-const INCIDENT_HEADERS = ['id', 'incident_date', 'risk_type', 'process_type', 'risk_items', 'other_risk_item', 'incident_details', 'initial_response', 'impact_level', 'group_type', 'guideline', 'created_at', 'causing_department', 'responsible_person', 'resolution_status', 'assigned_at', 'in_progress_at', 'resolved_at', 'verified_at', 'target_resolution_date', 'verified_by', 'verified_role', 'status_reason', 'resolution_note', 'verification_note'] as const;
+const INCIDENT_HEADERS = ['id', 'incident_date', 'risk_type', 'process_type', 'risk_items', 'other_risk_item', 'incident_details', 'initial_response', 'impact_level', 'group_type', 'guideline', 'created_at', 'causing_department', 'responsible_person', 'resolution_status', 'assigned_at', 'in_progress_at', 'resolved_at', 'verified_at', 'target_resolution_date', 'verified_by', 'verified_role', 'status_reason', 'resolution_note', 'verification_note', 'likelihood', 'consequence', 'risk_score', 'risk_level'] as const;
 const HISTORY_HEADERS = ['id', 'incident_id', 'edited_at', 'edited_by', 'changes'] as const;
 const SHEET_ID = process.env.GOOGLE_SHEET_ID;
-const INCIDENT_RANGE = 'Incidents!A:Y';
+const INCIDENT_RANGE = 'Incidents!A:AC';
 const HISTORY_RANGE = "'Edit History'!A:E";
 const SETTINGS_RANGE = 'Settings!A:B';
 const DEFAULT_SETTINGS = { enabled: true, notifyNearMiss: true, notifyMiss: true, notifyNoHarm: false, dailyReminder: true, notifyEmptyDay: true, reminderTime: '08:00' };
@@ -82,6 +82,21 @@ function objectToRow(item: Row, headers: readonly string[]) {
   });
 }
 
+
+// Net risk score = Likelihood (1-5) x Consequence (1-5), per the lab's risk analysis sheet.
+function withRiskScore(item: Row): Row {
+  const impact = String(item.impact_level ?? '').trim().toUpperCase();
+  const clinic: Record<string, number> = { A: 1, B: 1, C: 2, D: 3, E: 4, F: 4, G: 5, H: 5, I: 5 };
+  const consequence = clinic[impact] ?? (/^[0-4]$/.test(impact) ? Number(impact) + 1 : null);
+  const likelihood = Number(item.likelihood);
+  if (!consequence || !Number.isInteger(likelihood) || likelihood < 1 || likelihood > 5) {
+    return { ...item, likelihood: item.likelihood || null, consequence, risk_score: null, risk_level: null };
+  }
+  const score = likelihood * consequence;
+  const level = score >= 20 ? 'Extreme' : score >= 10 ? 'High' : score >= 4 ? 'Medium' : 'Low';
+  return { ...item, likelihood, consequence, risk_score: score, risk_level: level };
+}
+
 async function getValues(range: string) {
   return sheetsRequest(`/values/${encodeURIComponent(range)}`);
 }
@@ -90,7 +105,7 @@ async function ensureIncidentHeaders() {
   const result = await getValues(INCIDENT_RANGE);
   const header = result.values?.[0] || [];
   if (INCIDENT_HEADERS.some((key, index) => header[index] !== key)) {
-    await updateRange('Incidents!A1:Y1', [Array.from(INCIDENT_HEADERS)]);
+    await updateRange('Incidents!A1:AC1', [Array.from(INCIDENT_HEADERS)]);
   }
   return result;
 }
@@ -154,7 +169,7 @@ export default async function handler(req: any, res: any) {
       const input = req.body || {};
       const createdAt = input.created_at || new Date().toISOString();
       const defaultTarget = new Date(createdAt); defaultTarget.setDate(defaultTarget.getDate() + 7);
-      const incident = { ...input, id: input.id || randomUUID(), created_at: createdAt, resolution_status: 'Open', assigned_at: input.responsible_person ? createdAt : null, in_progress_at: null, resolved_at: null, verified_at: null, target_resolution_date: input.target_resolution_date || defaultTarget.toISOString().slice(0, 10), verified_by: null, verified_role: null, status_reason: input.status_reason || 'เปิดประเด็นใหม่', resolution_note: input.resolution_note || null, verification_note: input.verification_note || null };
+      const incident = withRiskScore({ ...input, id: input.id || randomUUID(), created_at: createdAt, resolution_status: 'Open', assigned_at: input.responsible_person ? createdAt : null, in_progress_at: null, resolved_at: null, verified_at: null, target_resolution_date: input.target_resolution_date || defaultTarget.toISOString().slice(0, 10), verified_by: null, verified_role: null, status_reason: input.status_reason || 'เปิดประเด็นใหม่', resolution_note: input.resolution_note || null, verification_note: input.verification_note || null });
       await ensureIncidentHeaders();
       await appendRange(INCIDENT_RANGE, [objectToRow(incident, INCIDENT_HEADERS)]);
       await appendRange(HISTORY_RANGE, [[randomUUID(), incident.id, new Date().toISOString(), 'System', JSON.stringify({ action: 'created' })]]);
@@ -179,14 +194,14 @@ export default async function handler(req: any, res: any) {
         if (requestedStatus === 'Verified' && !['reviewer', 'admin'].includes(String(req.body.verified_role || '').toLowerCase())) return res.status(403).json({ error: 'Only an authenticated reviewer or administrator may verify an incident' });
       }
       const now = new Date().toISOString();
-      const updated = { ...original, ...req.body };
+      const updated = withRiskScore({ ...original, ...req.body });
       if (requestedStatus === 'In Progress' && previousStatus !== 'In Progress') updated.in_progress_at = req.body.in_progress_at || now;
       if (requestedStatus === 'Resolved' && previousStatus !== 'Resolved') updated.resolved_at = req.body.resolved_at || now;
       if (requestedStatus === 'Verified' && previousStatus !== 'Verified') { updated.verified_at = req.body.verified_at || now; updated.verified_by = req.body.verified_by; updated.verified_role = String(req.body.verified_role).toLowerCase(); }
       if (requestedStatus === 'Reopened') { updated.resolved_at = null; updated.verified_at = null; updated.verified_by = null; updated.verified_role = null; }
       delete updated.id;
       updated.id = id;
-      await updateRange(`Incidents!A${rowIndex + 1}:Y${rowIndex + 1}`, [objectToRow(updated, INCIDENT_HEADERS)]);
+      await updateRange(`Incidents!A${rowIndex + 1}:AC${rowIndex + 1}`, [objectToRow(updated, INCIDENT_HEADERS)]);
       const changes: Row = {};
       for (const key of INCIDENT_HEADERS) if (JSON.stringify(original[key]) !== JSON.stringify(updated[key])) changes[key] = { old: original[key], new: updated[key] };
       if (Object.keys(changes).length) await appendRange(HISTORY_RANGE, [[randomUUID(), id, new Date().toISOString(), 'Admin', JSON.stringify(changes)]]);
@@ -203,7 +218,7 @@ export default async function handler(req: any, res: any) {
       const values = current.values || [];
       const rowIndex = values.findIndex((row: any[], i: number) => i > 0 && row[0] === id);
       if (rowIndex < 1) return res.status(404).json({ error: 'Incident not found' });
-      await clearRange(`Incidents!A${rowIndex + 1}:Y${rowIndex + 1}`);
+      await clearRange(`Incidents!A${rowIndex + 1}:AC${rowIndex + 1}`);
       await appendRange(HISTORY_RANGE, [[randomUUID(), id, new Date().toISOString(), 'Admin', JSON.stringify({ action: 'deleted' })]]);
       return res.status(200).json({ success: true });
     }

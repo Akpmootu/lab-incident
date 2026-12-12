@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import Swal from "sweetalert2";
 import { createIncident, fetchIncidentPopularity, fetchNotificationSettings } from "../lib/dataApi";
 import { cn } from "../lib/utils";
+import { CONSEQUENCE_LEVELS, LIKELIHOOD_LEVELS, RISK_DEGREES, consequenceFromImpact, riskDegree } from "../lib/riskMatrix";
 
 const RISK_TYPES = [
   {
@@ -125,6 +126,7 @@ export default function IncidentForm() {
     incident_details: "",
     initial_response: "",
     impact_level: "",
+    likelihood: "",
     group_type: "",
     guideline: "",
     responsible_person: "",
@@ -224,6 +226,7 @@ export default function IncidentForm() {
       if (!formData.initial_response) newErrors.initial_response = true;
     } else if (step === 4) {
       if (!formData.impact_level) newErrors.impact_level = true;
+      if (!formData.likelihood) newErrors.likelihood = true;
       if (!formData.guideline) newErrors.guideline = true;
     } else if (step === 5) {
       if (!formData.responsible_person) newErrors.responsible_person = true;
@@ -245,7 +248,7 @@ export default function IncidentForm() {
     if (stepNumber === 1) return [!formData.incident_date, !formData.group_type, !formData.process_type, !formData.risk_type].filter(Boolean).length;
     if (stepNumber === 2) return [formData.risk_items.length === 0 && !formData.other_risk_item].filter(Boolean).length;
     if (stepNumber === 3) return [!formData.incident_details, !formData.initial_response].filter(Boolean).length;
-    if (stepNumber === 4) return [!formData.impact_level, !formData.guideline].filter(Boolean).length;
+    if (stepNumber === 4) return [!formData.impact_level, !formData.likelihood, !formData.guideline].filter(Boolean).length;
     if (stepNumber === 5) return [!formData.responsible_person, !formData.causing_department].filter(Boolean).length;
     return 0;
   };
@@ -261,7 +264,7 @@ export default function IncidentForm() {
     setNotificationStatus("idle");
     setSaveStatus("idle");
     setInlineError("");
-    setFormData({ incident_date: new Date().toISOString().split("T")[0], risk_type: "", process_type: "", risk_items: [], other_risk_item: "", incident_details: "", initial_response: "", impact_level: "", group_type: "", guideline: "", responsible_person: "", causing_department: "", resolution_status: "Open" });
+    setFormData({ incident_date: new Date().toISOString().split("T")[0], risk_type: "", process_type: "", risk_items: [], other_risk_item: "", incident_details: "", initial_response: "", impact_level: "", likelihood: "", group_type: "", guideline: "", responsible_person: "", causing_department: "", resolution_status: "Open" });
     setStep(1);
     setRiskItemSearch("");
   };
@@ -292,6 +295,7 @@ export default function IncidentForm() {
         incident_details: formData.incident_details,
         initial_response: formData.initial_response,
         impact_level: formData.impact_level,
+        likelihood: Number(formData.likelihood) || null,
         group_type: formData.group_type,
         guideline: formData.guideline,
         responsible_person: formData.responsible_person,
@@ -309,6 +313,7 @@ export default function IncidentForm() {
 • 📅 <b>วันที่:</b> ${new Date(formData.incident_date).toLocaleDateString("th-TH", { year: "numeric", month: "long", day: "numeric" })}
 • 🏥 <b>ประเภท:</b> ${formData.risk_type} ${formData.process_type ? `(${formData.process_type})` : ""}
 • ⚠️ <b>ความรุนแรง:</b> ระดับ ${formData.impact_level} (${formData.group_type})
+• 🎯 <b>คะแนนความเสี่ยงสุทธิ:</b> ${netRisk ? `${netRisk.score} (${RISK_DEGREES[netRisk.degree].th})` : "-"}
 • 🏢 <b>หน่วยงานที่เกิดเหตุ:</b> ${formData.causing_department}
 • 👤 <b>ผู้รับผิดชอบ:</b> ${formData.responsible_person}
 • 📝 <b>รายละเอียด:</b> ${formData.incident_details.substring(0, 100)}${formData.incident_details.length > 100 ? "..." : ""}
@@ -334,29 +339,36 @@ export default function IncidentForm() {
     }
   };
 
-  const getRiskItemsList = () => {
-    let items: string[] = [];
-    const processItems = formData.process_type
-      ? RISK_ITEMS[formData.process_type as keyof typeof RISK_ITEMS] || []
-      : [];
-    items = Array.from(new Set([...processItems, ...RISK_ITEMS["Non-clinic"]]));
+  const netRisk = (() => {
+    const consequence = consequenceFromImpact(formData.impact_level);
+    const likelihood = Number(formData.likelihood);
+    if (!consequence || !likelihood) return null;
+    const score = likelihood * consequence;
+    return { likelihood, consequence, score, degree: riskDegree(score) };
+  })();
 
-    const customItems = customRiskItems.filter((item) => !items.includes(item));
-    // Sort by popularity
-    items = [...items].sort(
-      (a, b) => (riskItemPopularity[b] || 0) - (riskItemPopularity[a] || 0),
-    );
-    items = [...items, ...customItems].sort((a, b) => (riskItemPopularity[b] || 0) - (riskItemPopularity[a] || 0));
-
-    // Filter by search
-    if (riskItemSearch) {
-      items = items.filter((item) =>
-        item.toLowerCase().includes(riskItemSearch.toLowerCase()),
-      );
-    }
-
-    return items;
+  const sortAndSearch = (list: string[]) => {
+    const query = riskItemSearch.toLowerCase();
+    return [...list]
+      .filter((item) => !query || item.toLowerCase().includes(query))
+      .sort((a, b) => (riskItemPopularity[b] || 0) - (riskItemPopularity[a] || 0));
   };
+
+  const getRiskItemGroups = () => {
+    const clinicItems = formData.process_type
+      ? RISK_ITEMS[formData.process_type as keyof typeof RISK_ITEMS] || []
+      : [...RISK_ITEMS["Pre-analytical"], ...RISK_ITEMS.Analytical, ...RISK_ITEMS["Post-analytical"]];
+    const nonClinicItems = RISK_ITEMS["Non-clinic"];
+    const known = new Set([...RISK_ITEMS["Pre-analytical"], ...RISK_ITEMS.Analytical, ...RISK_ITEMS["Post-analytical"], ...nonClinicItems]);
+    const groups = [
+      { key: "Clinic", title: `รายการความเสี่ยง Clinic${formData.process_type ? ` · ${formData.process_type}` : ""}`, icon: "fa-solid fa-stethoscope", riskType: "Clinic", items: sortAndSearch(clinicItems) },
+      { key: "Non-clinic", title: "รายการความเสี่ยง Non-clinic", icon: "fa-solid fa-building", riskType: "Non-clinic", items: sortAndSearch(nonClinicItems) },
+      { key: "custom", title: "รายการอื่นๆ ที่เคยบันทึก", icon: "fa-solid fa-clock-rotate-left", riskType: "", items: sortAndSearch(customRiskItems.filter((item) => !known.has(item))) },
+    ];
+    if (formData.risk_type === "Non-clinic") groups.unshift(groups.splice(1, 1)[0]);
+    return groups.filter((group) => group.items.length > 0);
+  };
+
   const getRiskFrequencyStyle = (item: string) => {
     const count = Number(riskItemPopularity[item] || 0);
     const max = Math.max(1, ...Object.values(riskItemPopularity).map(Number));
@@ -553,6 +565,7 @@ export default function IncidentForm() {
                       <button
                         key={type.id}
                         onClick={() => {
+                          if (formData.risk_type !== type.id) setFormData((prev) => ({ ...prev, impact_level: "" }));
                           handleInputChange("risk_type", type.id);
                         }}
                         className={cn(
@@ -616,7 +629,7 @@ export default function IncidentForm() {
                       {[formData.process_type, formData.risk_type].filter(Boolean).join(" · ")}
                       )
                     </p>
-                    <p className="text-sm opacity-80">กรุณาเลือก 1 รายการ</p>
+                    <p className="text-sm opacity-80">กรุณาเลือก 1 รายการ · รายการแบ่งเป็นหมวด Clinic และ Non-clinic (เลือกรายการจากอีกหมวด ระบบจะปรับประเภทความเสี่ยงให้อัตโนมัติ)</p>
                   </div>
                 </div>
 
@@ -636,36 +649,46 @@ export default function IncidentForm() {
 
                 <div
                   className={cn(
-                    "space-y-2 max-h-[400px] overflow-y-auto pr-2",
+                    "space-y-4 max-h-[480px] overflow-y-auto pr-2",
                     errors.risk_items &&
                       "p-2 border border-red-300 rounded-xl shake",
                   )}
                 >
-                  {getRiskItemsList().map((item, index) => (
-                    <label
-                      key={index}
-                      className={cn(
-                        "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                        formData.risk_items.includes(item)
-                          ? "bg-maroon-50 border-maroon-200"
-                          : "bg-white border-slate-200 hover:bg-slate-50",
-                      )}
-                    >
-                      <div className="relative flex items-center mt-0.5">
-                        <input
-                          type="radio"
-                          name="risk_item"
-                          className="peer h-5 w-5 cursor-pointer appearance-none rounded-full border border-slate-300 checked:border-maroon-600 checked:bg-maroon-600 transition-all"
-                          checked={formData.risk_items.includes(item)}
-                          onChange={() => handleRadioChange(item)}
-                        />
-                        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white opacity-0 peer-checked:opacity-100 pointer-events-none"></div>
+                  {getRiskItemGroups().map((group) => (
+                    <div key={group.key} className="space-y-2">
+                      <div className={cn("sticky top-0 z-10 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-bold", group.riskType && group.riskType === formData.risk_type ? "bg-maroon-700 text-white" : "bg-slate-100 text-slate-600")}>
+                        <i className={group.icon} aria-hidden="true"></i>
+                        <span>{group.title}</span>
+                        {group.riskType && group.riskType === formData.risk_type && <span className="ml-auto rounded-full bg-white/20 px-2 py-0.5 text-[10px]">ตรงกับประเภทที่เลือก</span>}
+                        <span className={cn("rounded-full px-2 py-0.5 text-[10px]", group.riskType && group.riskType === formData.risk_type ? "bg-white/20" : "ml-auto bg-white")}>{group.items.length}</span>
                       </div>
-                      <span className={cn("min-w-0 flex-1 text-sm", formData.risk_items.includes(item) ? "text-maroon-900 font-medium" : "text-slate-700")}>{item}</span>
-                      <span className={cn("shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ring-1 ring-inset", getRiskFrequencyStyle(item).badge)} title={getRiskFrequencyStyle(item).label}><i className="fa-solid fa-chart-simple mr-1" />{riskItemPopularity[item] || 0} ครั้ง</span>
-                    </label>
+                      {group.items.map((item) => (
+                      <label
+                        key={item}
+                        className={cn(
+                          "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+                          formData.risk_items.includes(item)
+                            ? "bg-maroon-50 border-maroon-200"
+                            : "bg-white border-slate-200 hover:bg-slate-50",
+                        )}
+                      >
+                        <div className="relative flex items-center mt-0.5">
+                          <input
+                            type="radio"
+                            name="risk_item"
+                            className="peer h-5 w-5 cursor-pointer appearance-none rounded-full border border-slate-300 checked:border-maroon-600 checked:bg-maroon-600 transition-all"
+                            checked={formData.risk_items.includes(item)}
+                            onChange={() => { handleRadioChange(item); if (group.riskType && group.riskType !== formData.risk_type) { setFormData((prev) => ({ ...prev, risk_type: group.riskType, impact_level: "" })); } }}
+                          />
+                          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-white opacity-0 peer-checked:opacity-100 pointer-events-none"></div>
+                        </div>
+                        <span className={cn("min-w-0 flex-1 text-sm", formData.risk_items.includes(item) ? "text-maroon-900 font-medium" : "text-slate-700")}>{item}</span>
+                        <span className={cn("shrink-0 rounded-full px-2 py-1 text-[11px] font-bold ring-1 ring-inset", getRiskFrequencyStyle(item).badge)} title={getRiskFrequencyStyle(item).label}><i className="fa-solid fa-chart-simple mr-1" />{riskItemPopularity[item] || 0} ครั้ง</span>
+                      </label>
+                      ))}
+                    </div>
                   ))}
-                  {getRiskItemsList().length === 0 && (
+                  {getRiskItemGroups().length === 0 && (
                     <div className="text-center py-4 text-slate-500 text-sm">
                       ไม่พบรายการความเสี่ยงที่ค้นหา
                     </div>
@@ -804,6 +827,58 @@ export default function IncidentForm() {
                   </div>
                 </div>
 
+
+                <div className="space-y-3">
+                  <label className="block text-sm font-bold text-slate-700">
+                    <i className="fa-solid fa-repeat text-maroon-500 mr-2"></i>
+                    โอกาสในการเกิดซ้ำ (Likelihood) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-5">
+                    {LIKELIHOOD_LEVELS.map((level) => (
+                      <button
+                        key={level.value}
+                        onClick={() => handleInputChange("likelihood", String(level.value))}
+                        className={cn(
+                          "flex flex-row items-center gap-3 rounded-xl border-2 p-3 text-left transition-all sm:flex-col sm:items-start sm:gap-1",
+                          formData.likelihood === String(level.value)
+                            ? "border-maroon-500 bg-maroon-50 text-maroon-800 shadow-sm"
+                            : cn("border-slate-200 text-slate-600 hover:bg-slate-50", errors.likelihood && "border-red-300 shake"),
+                        )}
+                      >
+                        <span className="text-lg font-bold">{level.value}</span>
+                        <span>
+                          <span className="block text-sm font-bold">{level.label}</span>
+                          <span className="block text-[11px] leading-4 text-slate-500">{level.th}</span>
+                          <span className="block text-[11px] font-semibold text-slate-400">{level.rule}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {errors.likelihood && (
+                    <p className="text-red-500 text-xs font-medium flex items-center gap-1">
+                      <i className="fa-solid fa-circle-exclamation"></i> กรุณาเลือกโอกาสในการเกิดซ้ำ
+                    </p>
+                  )}
+                </div>
+
+                <div className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[1fr_auto] sm:items-center">
+                  <div className="text-sm text-slate-600">
+                    <p className="font-bold text-slate-800">คะแนนความเสี่ยงสุทธิ = Likelihood × Consequence</p>
+                    <p className="mt-1">
+                      Likelihood <b>{netRisk?.likelihood ?? "-"}</b> × Consequence <b>{netRisk?.consequence ?? consequenceFromImpact(formData.impact_level) ?? "-"}</b>
+                      {consequenceFromImpact(formData.impact_level) && <span className="text-slate-400"> ({CONSEQUENCE_LEVELS[consequenceFromImpact(formData.impact_level)! - 1].label} จากระดับ {formData.impact_level})</span>}
+                    </p>
+                    {netRisk && <p className="mt-1 text-xs text-slate-500">{RISK_DEGREES[netRisk.degree].meaning}</p>}
+                  </div>
+                  <div
+                    className="flex min-w-[150px] flex-col items-center justify-center rounded-2xl px-5 py-3 text-center shadow-sm"
+                    style={netRisk ? { backgroundColor: RISK_DEGREES[netRisk.degree].bg, color: RISK_DEGREES[netRisk.degree].text } : { backgroundColor: "#e2e8f0", color: "#64748b" }}
+                  >
+                    <span className="text-[11px] font-bold uppercase tracking-wide opacity-80">คะแนนสุทธิ</span>
+                    <span className="text-4xl font-bold leading-tight">{netRisk?.score ?? "-"}</span>
+                    <span className="text-xs font-bold">{netRisk ? `${RISK_DEGREES[netRisk.degree].th} (${netRisk.degree})` : "เลือกให้ครบเพื่อคำนวณ"}</span>
+                  </div>
+                </div>
 
                 <div className="space-y-1">
                   <div
@@ -1026,6 +1101,14 @@ export default function IncidentForm() {
                           )}>
                             {formData.group_type || "-"}
                           </span>
+                        </div>
+                        <div className="flex justify-between items-center border-b border-slate-200/60 pb-2">
+                          <span className="text-sm text-slate-500">คะแนนความเสี่ยงสุทธิ</span>
+                          {netRisk ? (
+                            <span className="text-sm font-bold px-3 py-1 rounded-lg" style={{ backgroundColor: RISK_DEGREES[netRisk.degree].bg, color: RISK_DEGREES[netRisk.degree].text }}>
+                              {netRisk.likelihood} × {netRisk.consequence} = {netRisk.score} · {RISK_DEGREES[netRisk.degree].th}
+                            </span>
+                          ) : <span className="text-sm font-bold text-slate-400">-</span>}
                         </div>
                       </div>
                     </div>
