@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "2.6.0",
+  "version": "2.6.1",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -23,7 +23,9 @@
     "file-saver": "^2.0.5",
     "framer-motion": "^12.34.3",
     "google-auth-library": "^11.0.2",
+    "html-to-image": "^1.11.13",
     "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.575.0",
     "motion": "^12.34.3",
     "react": "^19.2.4",
