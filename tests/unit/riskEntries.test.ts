@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyEntry, impactColor, setEntryItem, entryErrors, headerErrors, entryScore, buildRows, riskTypeOfItem, eventMessage, type EventHeader } from '../../src/lib/riskEntries.ts';
+
+const header: EventHeader = { incident_date: '2026-12-10', group_type: 'Near Miss', process_type: 'Analytical', responsible_person: 'วัลดี สังแก้ว' };
+const filled = (item: string, custom = false, customType?: 'Clinic' | 'Non-clinic') => ({
+  ...setEntryItem(emptyEntry(), item, custom, customType),
+  incident_details: 'รายละเอียด', initial_response: 'แก้ไขแล้ว', impact_level: riskTypeOfItem(item) === 'Non-clinic' && !custom ? '2' : 'E', likelihood: '3', causing_department: 'LAB',
+});
+
+test('riskTypeOfItem: Non-clinic list item is Non-clinic, clinic item is Clinic', () => {
+  assert.equal(riskTypeOfItem('น้ำประปาไม่ไหล'), 'Non-clinic');
+  assert.equal(riskTypeOfItem('สิ่งส่งตรวจ Hemolysis'), 'Clinic');
+});
+
+test('setEntryItem clears impact when the scale changes', () => {
+  const clinic = { ...setEntryItem(emptyEntry(), 'สิ่งส่งตรวจ Hemolysis', false), impact_level: 'E' };
+  assert.equal(setEntryItem(clinic, 'น้ำประปาไม่ไหล', false).impact_level, '');
+  assert.equal(setEntryItem(clinic, 'ไม่มีตัวอย่างส่งตรวจ', false).impact_level, 'E');
+});
+
+test('setEntryItem custom item takes the chosen type', () => {
+  const e = setEntryItem(emptyEntry(), 'ฉลากหลุด', true, 'Non-clinic');
+  assert.equal(e.risk_type, 'Non-clinic');
+  assert.equal(e.custom, true);
+});
+
+test('entryErrors lists every missing field of an empty entry', () => {
+  assert.deepEqual(entryErrors(emptyEntry()).sort(), ['causing_department', 'impact_level', 'incident_details', 'initial_response', 'item', 'likelihood', 'risk_type'].sort());
+  assert.deepEqual(entryErrors(filled('สิ่งส่งตรวจ Hemolysis')), []);
+});
+
+test('custom entry without a type is an error', () => {
+  const e = { ...filled('x', true, 'Clinic'), risk_type: '' as const };
+  assert.ok(entryErrors(e).includes('risk_type'));
+});
+
+test('headerErrors lists missing header fields', () => {
+  assert.deepEqual(headerErrors({ incident_date: '', group_type: '', process_type: '', responsible_person: '' }).sort(), ['group_type', 'incident_date', 'process_type', 'responsible_person']);
+  assert.deepEqual(headerErrors(header), []);
+});
+
+test('entryScore L3 x impact E = 12 High', () => {
+  assert.deepEqual(entryScore(filled('สิ่งส่งตรวจ Hemolysis')), { likelihood: 3, consequence: 4, score: 12, degree: 'High' });
+  assert.equal(entryScore(emptyEntry()), null);
+});
+
+test('buildRows makes one row per entry sharing the event header', () => {
+  const rows = buildRows(header, [filled('สิ่งส่งตรวจ Hemolysis'), filled('ฉลากหลุด', true, 'Non-clinic')], 'EVT-1');
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map((r) => r.entry_no), [1, 2]);
+  assert.ok(rows.every((r) => r.event_id === 'EVT-1' && r.incident_date === header.incident_date && r.group_type === 'Near Miss' && r.process_type === 'Analytical' && r.responsible_person === header.responsible_person));
+  assert.deepEqual(rows[0].risk_items, ['สิ่งส่งตรวจ Hemolysis']);
+  assert.equal(rows[0].other_risk_item, '');
+  assert.deepEqual(rows[1].risk_items, []);
+  assert.equal(rows[1].other_risk_item, 'ฉลากหลุด');
+  assert.equal(rows[1].risk_type, 'Non-clinic');
+  assert.equal(rows[0].likelihood, 3);
+  assert.equal(rows[0].resolution_status, 'Open');
+  assert.equal('guideline' in rows[0], false);
+});
+
+test('eventMessage lists each entry with its score', () => {
+  const msg = eventMessage(header, [filled('สิ่งส่งตรวจ Hemolysis'), filled('น้ำประปาไม่ไหล')]);
+  assert.match(msg, /2 รายการ/);
+  assert.match(msg, /สิ่งส่งตรวจ Hemolysis/);
+  assert.match(msg, /12/);
+  assert.match(msg, /Near Miss/);
+});
+
+test('impactColor grades the scale from green (mild) to red (severe), like the old form', () => {
+  const hue = (c: string) => Number(/hsl\((\d+(?:\.\d+)?)/.exec(c)![1]);
+  assert.equal(hue(impactColor('A', 'Clinic').bg), 120);
+  assert.equal(hue(impactColor('I', 'Clinic').bg), 0);
+  assert.equal(hue(impactColor('E', 'Clinic').bg), 60);
+  assert.equal(hue(impactColor('0', 'Non-clinic').bg), 120);
+  assert.equal(hue(impactColor('4', 'Non-clinic').bg), 0);
+  assert.ok(impactColor('A', 'Clinic').active.includes('35%'));
+});
+
+test('eventMessage includes an escaped excerpt of each entry detail', () => {
+  const e = { ...filled('สิ่งส่งตรวจ Hemolysis'), incident_details: 'พบ <b>hemolysis</b> ' + 'ก'.repeat(200) };
+  const msg = eventMessage(header, [e]);
+  assert.match(msg, /พบ &lt;b&gt;hemolysis&lt;\/b&gt;/);
+  assert.ok(msg.includes('…'));
+  assert.ok(!msg.includes('ก'.repeat(150)));
+});

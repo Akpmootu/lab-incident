@@ -1,0 +1,72 @@
+// Weekly Telegram summary (Vercel Cron, Monday 08:00 Asia/Bangkok). Self-contained: Vercel functions here import nothing from src/.
+type Row = Record<string, any>;
+
+const DEGREES = [
+  { key: 'Extreme', th: 'สูงมาก', icon: '🔴', min: 20 },
+  { key: 'High', th: 'สูง', icon: '🟠', min: 10 },
+  { key: 'Medium', th: 'ปานกลาง', icon: '🟡', min: 4 },
+  { key: 'Low', th: 'ต่ำ', icon: '🟢', min: 1 },
+] as const;
+
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const shiftDate = (isoDate: string, days: number) => { const d = new Date(`${isoDate}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); };
+const thaiShort = (isoDate: string, withYear = false) => new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('th-TH', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) });
+const itemsOf = (row: Row): string[] => [...(Array.isArray(row.risk_items) ? row.risk_items : []), String(row.other_risk_item || '').trim()].filter(Boolean);
+
+/** Summary of the 7 days before `today` (YYYY-MM-DD, Bangkok date). */
+export function buildWeeklySummary(rows: Row[], today: string): { text: string; total: number; events: number } {
+  const start = shiftDate(today, -7);
+  const end = shiftDate(today, -1);
+  const week = rows.filter((row) => { const date = String(row.incident_date || '').slice(0, 10); return date >= start && date <= end; });
+  const events = new Set(week.map((row) => row.event_id || row.id)).size;
+  const range = `${thaiShort(start)} – ${thaiShort(end, true)}`;
+  const open = rows.filter((row) => !row.resolution_status || row.resolution_status === 'Open' || row.resolution_status === 'In Progress');
+  const overdue = open.filter((row) => row.target_resolution_date && String(row.target_resolution_date).slice(0, 10) < today).length;
+  const footer = `\n\n📌 <b>ค้างแก้ไขทั้งหมด:</b> ${open.length} รายการ · ⏰ <b>เกินกำหนด:</b> ${overdue} รายการ`;
+
+  if (!week.length) return { text: `📅 <b>สรุปความเสี่ยงรายสัปดาห์</b>\n${range}\n\nไม่มีรายการความเสี่ยงที่บันทึกในสัปดาห์นี้${footer}`, total: 0, events: 0 };
+
+  const degreeCounts = DEGREES.map((degree) => ({ ...degree, count: 0 }));
+  let unassessed = 0;
+  for (const row of week) {
+    const score = Number(row.risk_score);
+    const bucket = score ? degreeCounts.find((degree) => score >= degree.min) : undefined;
+    if (bucket) bucket.count += 1; else unassessed += 1;
+  }
+  const itemCounts = new Map<string, number>();
+  for (const row of week) for (const item of itemsOf(row)) itemCounts.set(item, (itemCounts.get(item) || 0) + 1);
+  const top = [...itemCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  const degreeLines = degreeCounts.filter((degree) => degree.count).map((degree) => `${degree.icon} ${degree.th}: ${degree.count}`);
+  if (unassessed) degreeLines.push(`⚪ ยังไม่ประเมิน: ${unassessed}`);
+  const text = `📅 <b>สรุปความเสี่ยงรายสัปดาห์</b>\n${range}\n\n• 🧾 <b>เหตุการณ์:</b> ${events} · <b>รายการความเสี่ยง:</b> ${week.length}\n\n<b>ระดับความเสี่ยง</b>\n${degreeLines.join('\n')}\n\n<b>รายการที่เกิดบ่อย</b>\n${top.map(([item, count], i) => `${i + 1}. ${escapeHtml(item)} — ${count} ครั้ง`).join('\n')}${footer}`;
+  return { text, total: week.length, events };
+}
+
+function bangkokDate() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
+
+export default async function handler(req: any, res: any) {
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) return res.status(401).json({ error: 'Unauthorized' });
+  const isCron = req.headers['user-agent']?.includes('vercel-cron');
+  if (!cronSecret && process.env.NODE_ENV === 'production' && !isCron) return res.status(401).json({ error: 'Set CRON_SECRET or call from Vercel Cron' });
+  try {
+    const origin = `https://${req.headers.host || 'lab-incident.vercel.app'}`;
+    const [incidentResponse, settingsResponse] = await Promise.all([fetch(`${origin}/api/data`), fetch(`${origin}/api/data?view=settings`)]);
+    const incidents = (await incidentResponse.json()).data || [];
+    const settings = (await settingsResponse.json()).data || {};
+    if (settings.weeklySummary === false || settings.weeklySummary === 'false' || settings.enabled === false) return res.status(200).json({ success: true, skipped: true });
+    const summary = buildWeeklySummary(incidents, bangkokDate());
+    const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim().replace(/^bot/i, '');
+    const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
+    if (!botToken || !chatId) throw new Error('Telegram credentials are not configured');
+    const appUrl = `${(process.env.APP_URL || 'https://lab-incident.vercel.app').replace(/\/+$/, '')}/`;
+    const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: summary.text, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'ดูแผนผังความเสี่ยง', url: `${appUrl}risk-matrix` }, { text: 'ดูรายการ', url: `${appUrl}data` }]] } }) });
+    if (!telegramResponse.ok) throw new Error((await telegramResponse.json()).description || 'Telegram send failed');
+    return res.status(200).json({ success: true, total: summary.total, events: summary.events });
+  } catch (error: any) {
+    console.error('Weekly summary error:', error);
+    return res.status(500).json({ error: error.message || 'Weekly summary failed' });
+  }
+}

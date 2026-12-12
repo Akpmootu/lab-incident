@@ -28,6 +28,8 @@ export interface IncidentRecord {
   consequence?: number | string | null;
   risk_score?: number | string | null;
   risk_level?: string | null;
+  event_id?: string | null;
+  entry_no?: number | string | null;
 }
 
 async function request<T>(options: RequestInit = {}, query = ''): Promise<T> {
@@ -52,7 +54,7 @@ export async function fetchAuditLog(): Promise<AuditEvent[]> {
   return result.data || [];
 }
 
-export interface NotificationSettings { enabled: boolean; notifyNearMiss: boolean; notifyMiss: boolean; notifyNoHarm: boolean; dailyReminder: boolean; notifyEmptyDay: boolean; reminderTime: string }
+export interface NotificationSettings { enabled: boolean; notifyNearMiss: boolean; notifyMiss: boolean; notifyNoHarm: boolean; dailyReminder: boolean; notifyEmptyDay: boolean; reminderTime: string; weeklySummary: boolean }
 export async function fetchNotificationSettings(): Promise<NotificationSettings> {
   const result = await request<{ data: NotificationSettings }>({}, '?view=settings');
   return result.data;
@@ -64,6 +66,12 @@ export async function saveNotificationSettings(settings: NotificationSettings): 
 
 export async function createIncident(data: Omit<IncidentRecord, 'id' | 'created_at'>) {
   const result = await request<{ data: IncidentRecord }>({ method: 'POST', body: JSON.stringify(data) });
+  return result.data;
+}
+
+/** Saves every risk entry of one event as its own row; returns the created rows. */
+export async function createIncidentEvent(rows: Record<string, unknown>[]): Promise<IncidentRecord[]> {
+  const result = await request<{ data: IncidentRecord[] }>({ method: 'POST', body: JSON.stringify({ entries: rows }) });
   return result.data;
 }
 

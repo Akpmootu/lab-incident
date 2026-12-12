@@ -16,13 +16,15 @@ export default async function handler(req: any, res: any) {
     if (settings.dailyReminder === false || settings.enabled === false) return res.status(200).json({ success: true, skipped: true });
     if (settings.reminderTime && bangkokHourMinute().slice(0, 2) !== String(settings.reminderTime).slice(0, 2)) return res.status(200).json({ success: true, skipped: true, reason: 'outside_configured_time', configuredTime: settings.reminderTime });
     const today = bangkokDate();
-    const todayCount = incidents.filter((item: any) => String(item.incident_date).slice(0, 10) === today).length;
+    const todayRows = incidents.filter((item: any) => String(item.incident_date).slice(0, 10) === today);
+    const todayCount = todayRows.length;
+    const todayEvents = new Set(todayRows.map((item: any) => item.event_id || item.id)).size;
     const unresolved = incidents.filter((item: any) => !item.resolution_status || item.resolution_status === 'Open' || item.resolution_status === 'In Progress');
     const overdue = unresolved.filter((item: any) => item.target_resolution_date && String(item.target_resolution_date).slice(0, 10) < today).length;
     const repeatOverdue = unresolved.filter((item: any) => { if (!item.target_resolution_date) return false; const days = (new Date(`${today}T00:00:00`).getTime() - new Date(`${String(item.target_resolution_date).slice(0, 10)}T00:00:00`).getTime()) / 86400000; return days >= 3; }).length;
     const verifyQueue = incidents.filter((item: any) => item.resolution_status === 'Resolved').length;
     if (todayCount === 0 && settings.notifyEmptyDay === false && overdue === 0 && verifyQueue === 0) return res.status(200).json({ success: true, skipped: true, reason: 'empty_day' });
-    const message = `📊 <b>สรุปการกำกับความเสี่ยงประจำวัน</b>\n\n• 🆕 <b>รายการใหม่วันนี้:</b> ${todayCount} รายการ\n• 🔓 <b>ยังไม่ปิด:</b> ${unresolved.length} รายการ\n• ⏰ <b>เกินกำหนด SLA:</b> ${overdue} รายการ\n• 🔁 <b>เกิน SLA ต่อเนื่อง ≥3 วัน:</b> ${repeatOverdue} รายการ\n• 🔎 <b>รอการ Verify:</b> ${verifyQueue} รายการ\n\n${todayCount === 0 ? '💡 หากพบเหตุการณ์ความเสี่ยง กรุณาบันทึกข้อมูลผ่านระบบ' : '👉 กรุณาตรวจสอบความครบถ้วนและดำเนินการรายการค้างตามลำดับ'}`;
+    const message = `📊 <b>สรุปการกำกับความเสี่ยงประจำวัน</b>\n\n• 🆕 <b>บันทึกใหม่วันนี้:</b> ${todayEvents} เหตุการณ์ (${todayCount} รายการความเสี่ยง)\n• 🔓 <b>ยังไม่ปิด:</b> ${unresolved.length} รายการ\n• ⏰ <b>เกินกำหนด SLA:</b> ${overdue} รายการ\n• 🔁 <b>เกิน SLA ต่อเนื่อง ≥3 วัน:</b> ${repeatOverdue} รายการ\n• 🔎 <b>รอการ Verify:</b> ${verifyQueue} รายการ\n\n${todayCount === 0 ? '💡 หากพบเหตุการณ์ความเสี่ยง กรุณาบันทึกข้อมูลผ่านระบบ' : '👉 กรุณาตรวจสอบความครบถ้วนและดำเนินการรายการค้างตามลำดับ'}`;
     const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim().replace(/^bot/i, '');
     const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
     if (!botToken || !chatId) throw new Error('Telegram credentials are not configured');

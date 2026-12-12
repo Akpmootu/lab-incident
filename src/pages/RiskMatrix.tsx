@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RISK_ITEMS } from '../lib/riskEntries';
 import Swal from 'sweetalert2';
 import { Link } from 'react-router-dom';
 import { fetchIncidents, updateIncident, IncidentRecord } from '../lib/dataApi';
@@ -52,6 +53,8 @@ function CellTooltip({ l, c, count }: { l: number; c: number; count: number }) {
     <span className="mt-3 block rounded-lg bg-white/10 px-2.5 py-1.5 font-semibold text-white">{count ? `${count} เหตุการณ์ · คลิกเพื่อดูรายการ` : 'ยังไม่มีเหตุการณ์ในช่องนี้'}</span>
   </span>;
 }
+
+const itemsOf = (d: IncidentRecord): string[] => [...(d.risk_items || []), String(d.other_risk_item || '').trim()].filter(Boolean);
 
 function MatrixGrid({ assessments, onOpen, interactive = true }: { assessments: IncidentAssessment[]; onOpen?: (cell: { l: number; c: number }) => void; interactive?: boolean }) {
   const cellItems = (l: number, c: number) => assessments.filter(a => a.likelihood === l && a.consequence === c);
@@ -147,6 +150,7 @@ export default function RiskMatrix() {
   const [riskType, setRiskType] = useState('all');
   const [processType, setProcessType] = useState('all');
   const [groupType, setGroupType] = useState('all');
+  const [riskItem, setRiskItem] = useState('all');
   const [openCell, setOpenCell] = useState<Cell>(null);
   const [showCriteria, setShowCriteria] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -168,12 +172,22 @@ export default function RiskMatrix() {
   const isFuture = start > today;
   const periodLabel = mode === 'year' ? `ปีงบประมาณ ${fiscalYear}` : `${mode === 'quarter' ? FISCAL_QUARTERS[periodIndex] : FISCAL_MONTHS[periodIndex]} ปีงบประมาณ ${fiscalYear}`;
 
-  const filtered = useMemo(() => data.filter(d =>
+  const baseFiltered = useMemo(() => data.filter(d =>
     inRange(d.incident_date, start, end)
     && (riskType === 'all' || d.risk_type === riskType)
     && (processType === 'all' || d.process_type === processType)
     && (groupType === 'all' || d.group_type === groupType),
   ), [data, start.getTime(), end.getTime(), riskType, processType, groupType]);
+  const itemCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of baseFiltered) for (const item of itemsOf(d)) counts.set(item, (counts.get(item) || 0) + 1);
+    return counts;
+  }, [baseFiltered]);
+  const customItemOptions = useMemo(() => {
+    const known = new Set(Object.values(RISK_ITEMS).flat());
+    return Array.from(new Set<string>(data.flatMap(d => itemsOf(d)))).filter(item => !known.has(item)).sort((a, b) => (itemCounts.get(b) || 0) - (itemCounts.get(a) || 0));
+  }, [data, itemCounts]);
+  const filtered = useMemo(() => riskItem === 'all' ? baseFiltered : baseFiltered.filter(d => itemsOf(d).includes(riskItem)), [baseFiltered, riskItem]);
 
   const allAssessments = useMemo(() => assessIncidents(filtered), [filtered]);
   const assessments = allAssessments.filter(a => a.score !== null);
@@ -194,7 +208,7 @@ export default function RiskMatrix() {
 
   const degreeCounts = DEGREE_ORDER.map(degree => ({ degree, count: assessments.filter(a => a.degree === degree).length }));
 
-  const filterLabel = [periodLabel, riskType !== 'all' && riskType, processType !== 'all' && processType, groupType !== 'all' && groupType].filter(Boolean).join(' · ');
+  const filterLabel = [periodLabel, riskType !== 'all' && riskType, processType !== 'all' && processType, groupType !== 'all' && groupType, riskItem !== 'all' && `รายการ: ${riskItem}`].filter(Boolean).join(' · ');
   const fileBase = `RiskMatrix_${mode === 'year' ? 'FY' : mode === 'quarter' ? `Q${periodIndex + 1}_` : `M${String(((periodIndex + 9) % 12) + 1).padStart(2, '0')}_`}${fiscalYear}`;
 
   const handleExport = async (type: 'pdf' | 'excel') => {
@@ -248,6 +262,16 @@ export default function RiskMatrix() {
         <label className="space-y-1.5 text-xs font-bold text-slate-500">ประเภทกลุ่ม
           <select className={selectClass} value={groupType} onChange={e => setGroupType(e.target.value)}><option value="all">ทั้งหมด</option><option value="Miss">Miss</option><option value="Near Miss">Near Miss</option></select>
         </label>
+      </div>
+      <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
+        <label className="flex-1 space-y-1.5 text-xs font-bold text-slate-500">รายการความเสี่ยง <span className="font-medium text-slate-400">— เลือกเพื่อดูว่ารายการนี้อยู่ช่องไหนของแผนผัง</span>
+          <select data-testid="item-filter" className={cn(selectClass, riskItem !== 'all' && 'border-maroon-400 bg-maroon-50 text-maroon-900')} value={riskItem} onChange={e => setRiskItem(e.target.value)}>
+            <option value="all">ทุกรายการความเสี่ยง</option>
+            {(['Pre-analytical', 'Analytical', 'Post-analytical', 'Non-clinic'] as const).map(group => <optgroup key={group} label={group === 'Non-clinic' ? 'Non-clinic' : `Clinic · ${group}`}>{RISK_ITEMS[group].map(item => <option key={item} value={item}>{item} ({itemCounts.get(item) || 0})</option>)}</optgroup>)}
+            {customItemOptions.length > 0 && <optgroup label="ระบุเอง">{customItemOptions.map(item => <option key={item} value={item}>{item} ({itemCounts.get(item) || 0})</option>)}</optgroup>}
+          </select>
+        </label>
+        {riskItem !== 'all' && <button type="button" data-testid="item-filter-clear" onClick={() => setRiskItem('all')} className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"><i className="fa-solid fa-xmark mr-1.5" />ล้างตัวกรองรายการ</button>}
       </div>
       <p className="mt-4 text-xs text-slate-500"><i className="fa-regular fa-calendar mr-1.5" />{periodLabel} · {filtered.length} เหตุการณ์ · พล็อตในแผนผัง {assessments.length} เหตุการณ์{unassessed.length > 0 && <> · <a href="#unassessed" className="font-semibold text-amber-700 underline">ยังไม่ประเมินโอกาสเกิดซ้ำ {unassessed.length} เหตุการณ์</a></>}</p>
     </section>

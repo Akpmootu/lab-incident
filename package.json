@@ -1,14 +1,15 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "2.6.3",
+  "version": "2.7.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test tests/unit/*.test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.43.0",

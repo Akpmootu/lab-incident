@@ -1,0 +1,160 @@
+import { RISK_DEGREES, consequenceFromImpact, riskDegree, type RiskDegree } from './riskMatrix';
+
+export const PROCESS_TYPES = ['Pre-analytical', 'Analytical', 'Post-analytical'] as const;
+
+export const RISK_ITEMS = {
+  'Pre-analytical': [
+    'สิ่งส่งตรวจเก็บในภาชนะที่ไม่ถูกต้อง,ใช้สารกันเลือดแข็งไม่ถูกต้อง,สัดส่วนของปริมาณเลือดต่อสารกันเลือดแข็งไม่ถูกต้อง',
+    'สิ่งส่งตรวจน้อยไม่เพียงพอกับปริมาณที่กำหนด',
+    'สิ่งส่งตรวจอยู่ในสภาพที่ไม่เหมาะสม เช่น หกเลอะเทอะ',
+    'ชื่อ-สกุล,HN ที่สิ่งส่งตรวจไม่มี ไม่ถูกต้อง หรือผิดพลาด',
+    'พบก้อน Clot ในสิ่งส่งตรวจที่ใส่สารกันเลือดแข็ง เช่น CBC',
+    'สิ่งส่งตรวจ Hemolysis',
+    'ไม่มีตัวอย่างส่งตรวจ',
+    'สิ่งส่งตรวจที่เก็บไว้นานเกินไป ไม่ตรงตามข้อกำหนดทางห้องปฏิบัติการ',
+    'เจ้าหน้าที่โดนเข็มตำ',
+    'ผู้ป่วยเป็นลมขณะเจาะเลือด',
+  ],
+  Analytical: [
+    'ตรวจวิเคราะห์ไม่ครบ,ไม่ตรง ตามรายการที่แพทย์สั่ง',
+    'น้ำยา,Stripตรวจวิเคราะห์ไม่พร้อมใช้งาน',
+    'เครื่องตรวจวิเคราะห์ขัดข้อง(เกิน 24 ชม.)',
+    'QC ไม่ผ่านเกณฑ์ที่กำหนด ไม่สามารถแก้ไขได้',
+    'ระบบ HIS,LIS ขัดข้อง มีปัญหา ไม่สามารถใช้งานได้ (เกิน 24 ชม.)',
+    'การให้เลือดผิดหมู่',
+    'การเกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/มีอาการข้างเคียงหลังการให้เลือด',
+  ],
+  'Post-analytical': [
+    'รายงานผลการตรวจวิเคราะห์ผิดพลาด(near miss)',
+    'รายงานผลการตรวจวิเคราะห์ผิดพลาด(miss)',
+    'ลงผลการตรวจวิเคราะห์ ผิดพลาด,ผิดคน,ไม่ครบถ้วน',
+    'การออกใบนัดให้ผู้ป่วย ไม่ระบุรายละเอียดให้ครบถ้วน/ ผิดพลาด',
+    'ออกผลการตรวจวิเคราะห์ล่าช้าตามระยะเวลาที่ห้องปฏิบัติการกำหนด',
+    'ไม่เก็บสิ่งส่งตรวจตามแนวทางที่ห้องปฏิบัติการกำหนด',
+    'ทำลายสิ่งส่งตรวจ ไม่ถูกต้อง ตามแนวทางห้องปฏิบัติการสอดคล้องแนวทาง IC โรงพยาบาล',
+  ],
+  'Non-clinic': [
+    'ระบบไฟฟ้าเครื่องสำรองไฟ ขัดข้อง,เสียหาย ไม่พร้อมใช้งาน',
+    'หลังคารั่วซึม มีการชำรุด',
+    'น้ำประปาไม่ไหล',
+    'เครื่องทำความเย็น ชำรุดเสียหาย,รั่วซึม',
+    'โทรศัพท์ คอมพิวเตอร์ เสียหายไม่พร้อมใช้งาน',
+    'ระบบสารสนเทศ อินเตอร์เน็ตล่าช้า เสียหายไม่พร้อมใช้งาน',
+    'อุปกรณ์ วัสดุ เครื่องมือต่างๆ ไม่มี,ไม่พร้อมใช้งาน',
+    'ส่ง EQA ไม่ทันเวลา',
+    'เอกสารสูญหาย',
+    'เครื่องมือเสียหาย/ชำรุด/ไม่พร้อมใช้งาน',
+  ],
+};
+
+export const IMPACT_LEVELS = { Clinic: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'], 'Non-clinic': ['0', '1', '2', '3', '4'] };
+
+export const DEPARTMENTS = ['ER', 'OPD', 'IPD', 'LR', 'PCU', 'NCD', 'ANC', 'ARV', 'IT/งานประกัน', 'LAB', 'X-Ray', 'จ่ายกลาง', 'IC', 'บริหาร', 'แพทย์แผนไทย', 'แพทย์', 'ห้องบัตร', 'ห้องฟัน', 'ห้องยา', 'ห้องยา NCD', 'เวชปฏิบัติ', 'สุขภาพจิต', 'กายภาพ', 'กลุ่มการพยาบาล', 'การเงิน', 'คลังยา', 'ENV'];
+
+export const RESPONSIBLE_PEOPLE = ['วัลดี สังแก้ว', 'พรทิพย์ อินริสพงส์', 'วรัญญา เพิ่มเดช', 'นลิน ฤทธิ์โต', 'อำพล เส็นบัตร'];
+
+export type RiskType = 'Clinic' | 'Non-clinic';
+
+export interface RiskEntry {
+  key: string;
+  item: string;
+  custom: boolean;
+  risk_type: '' | RiskType;
+  incident_details: string;
+  initial_response: string;
+  impact_level: string;
+  likelihood: string;
+  causing_department: string;
+}
+
+export interface EventHeader {
+  incident_date: string;
+  group_type: string;
+  process_type: string;
+  responsible_person: string;
+}
+
+export type EntryField = 'item' | 'risk_type' | 'incident_details' | 'initial_response' | 'impact_level' | 'likelihood' | 'causing_department';
+
+let keySeq = 0;
+export function emptyEntry(): RiskEntry {
+  keySeq += 1;
+  return { key: `e${Date.now().toString(36)}${keySeq}`, item: '', custom: false, risk_type: '', incident_details: '', initial_response: '', impact_level: '', likelihood: '', causing_department: '' };
+}
+
+export function riskTypeOfItem(item: string): RiskType {
+  return RISK_ITEMS['Non-clinic'].includes(item) ? 'Non-clinic' : 'Clinic';
+}
+
+/** Sets the entry's risk item; the impact level is kept only while the impact scale stays the same. */
+export function setEntryItem(entry: RiskEntry, item: string, custom: boolean, customType?: '' | RiskType): RiskEntry {
+  const riskType: '' | RiskType = custom ? (customType ?? entry.risk_type) : item ? riskTypeOfItem(item) : '';
+  return { ...entry, item, custom, risk_type: riskType, impact_level: riskType === entry.risk_type ? entry.impact_level : '' };
+}
+
+export function entryErrors(entry: RiskEntry): EntryField[] {
+  const missing: EntryField[] = [];
+  if (!entry.item.trim()) missing.push('item');
+  if (!entry.risk_type) missing.push('risk_type');
+  if (!entry.incident_details.trim()) missing.push('incident_details');
+  if (!entry.initial_response.trim()) missing.push('initial_response');
+  if (!entry.impact_level) missing.push('impact_level');
+  if (!entry.likelihood) missing.push('likelihood');
+  if (!entry.causing_department) missing.push('causing_department');
+  return missing;
+}
+
+export function headerErrors(header: EventHeader): (keyof EventHeader)[] {
+  return (['incident_date', 'group_type', 'process_type', 'responsible_person'] as const).filter((key) => !String(header[key] || '').trim());
+}
+
+export function entryScore(entry: Pick<RiskEntry, 'impact_level' | 'likelihood'>): { likelihood: number; consequence: number; score: number; degree: RiskDegree } | null {
+  const consequence = consequenceFromImpact(entry.impact_level);
+  const likelihood = Number(entry.likelihood);
+  if (!consequence || !likelihood) return null;
+  const score = likelihood * consequence;
+  return { likelihood, consequence, score, degree: riskDegree(score) };
+}
+
+/** One sheet row per entry; all rows of the event share its header and event_id. */
+export function buildRows(header: EventHeader, entries: RiskEntry[], eventId: string) {
+  return entries.map((entry, index) => ({
+    event_id: eventId,
+    entry_no: index + 1,
+    incident_date: header.incident_date,
+    group_type: header.group_type,
+    process_type: header.process_type || null,
+    responsible_person: header.responsible_person,
+    risk_type: entry.risk_type,
+    risk_items: entry.custom ? [] : [entry.item],
+    other_risk_item: entry.custom ? entry.item.trim() : '',
+    incident_details: entry.incident_details.trim(),
+    initial_response: entry.initial_response.trim(),
+    impact_level: entry.impact_level,
+    likelihood: Number(entry.likelihood) || null,
+    causing_department: entry.causing_department,
+    resolution_status: 'Open' as const,
+  }));
+}
+
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const DEGREE_ICON: Record<RiskDegree, string> = { Low: '🟢', Medium: '🟡', High: '🟠', Extreme: '🔴' };
+
+export function eventMessage(header: EventHeader, entries: RiskEntry[]): string {
+  const date = new Date(`${header.incident_date}T00:00:00`).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+  const lines = entries.map((entry, index) => {
+    const score = entryScore(entry);
+    const grade = score ? `${DEGREE_ICON[score.degree]} ${score.score} ${RISK_DEGREES[score.degree].th}` : '-';
+    const details = entry.incident_details.trim().replace(/\s+/g, ' ');
+    const excerpt = details.length > 80 ? `${details.slice(0, 80)}…` : details;
+    return `${index + 1}. ${escapeHtml(entry.item)}${excerpt ? `\n    📝 ${escapeHtml(excerpt)}` : ''}\n    ${entry.risk_type} · ผลกระทบ ${entry.impact_level} · โอกาส ${entry.likelihood} → <b>${grade}</b> · ${escapeHtml(entry.causing_department)}`;
+  });
+  return `🚨 <b>บันทึกอุบัติการณ์ใหม่</b> (${header.group_type})\n• 📅 ${date} · ${header.process_type}\n• 👤 ผู้รับผิดชอบ: ${escapeHtml(header.responsible_person)}\n\n<b>รายการความเสี่ยง ${entries.length} รายการ</b>\n${lines.join('\n')}`;
+}
+
+/** Impact button colours: green (mildest) to red (most severe) across the entry's scale, as in the old form. */
+export function impactColor(level: string, riskType: RiskType): { bg: string; active: string } {
+  const scale = IMPACT_LEVELS[riskType];
+  const hue = Math.round((1 - Math.max(0, scale.indexOf(level)) / (scale.length - 1)) * 120);
+  return { bg: `hsl(${hue}, 80%, 45%)`, active: `hsl(${hue}, 80%, 35%)` };
+}
