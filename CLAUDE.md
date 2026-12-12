@@ -26,3 +26,34 @@ One sheet row = one risk entry. Rows recorded together share `event_id`; `entry_
 Reply to the owner in Thai. Push to the session branch, share the Vercel Preview, and merge to
 main only when told "deploy ได้เลย". Bump the version in package.json, package-lock.json and
 `deployVersion` in `src/components/Layout.tsx`.
+
+## Project skills (`.claude/skills/`)
+- `lab-incident-release` — version bump, push, Preview link, and the PR/merge/Production steps after "deploy ได้เลย".
+- `lab-incident-testing` — `npm test` (unit) and `npm run test:e2e` (Playwright checks in `tests/e2e/`, mocked APIs).
+- `lab-incident-sheet-data` — reading and safely fixing the live Google Sheet.
+
+How work is run here (superpowers plugin):
+- New feature or behaviour change → `superpowers:brainstorming` (agree the design, spec in
+  `docs/superpowers/specs/`) → `superpowers:writing-plans` (plan in `docs/superpowers/plans/`) →
+  `superpowers:executing-plans` with a final whole-branch review.
+- Bug → `superpowers:systematic-debugging` (evidence from the live sheet, reproduce first) →
+  `superpowers:test-driven-development` (failing test, then fix).
+- Before saying "done" → `superpowers:verification-before-completion` (run the commands, read the output).
+- UI work follows `docs/design-system.md`; impact levels are coloured green→red (`impactColor`), as the owner asked.
+
+## Gotchas
+- No `@types/react`: a `key` prop on a typed component fails `tsc` — wrap it in `<Fragment key=...>`.
+- `api/*.ts` are Vercel functions and must be self-contained (no imports from `src/`); package is ESM.
+- Saving is idempotent by `event_id#entry_no`: the form keeps the event id in its draft
+  (`lab-incident-form-draft`, `version: 2`), `save()` is guarded against double clicks, and the API
+  skips/clears rows whose `event_id#entry_no` already exists. Keep all three when touching the save path.
+- Offline saves queue in `lab-incident-pending-submit` and flush on load/online.
+- Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
+  toggles in the Settings sheet.
+- The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
+
+## Known open items
+- Telegram messages over 4096 chars (≈18+ entries in one event) are not split.
+- a11y polish: focus on the first error, aria-pressed on likelihood buttons, tabpanel roles.
+- Rows from v2.6.4 with several items in one row show as "A, B" on the matrix.
+- Saves flushed after reconnecting send no Telegram message.

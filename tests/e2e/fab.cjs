@@ -1,0 +1,10 @@
+const BASE = process.env.BASE_URL || 'http://localhost:4173';
+const SHOTS = process.env.SHOT_DIR || require('os').tmpdir();
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p.route('**/api/data**', r => r.fulfill({ json: { data: [] } }));
+  await p.goto(BASE + '/report'); await p.waitForTimeout(800);
+  const onReport = await p.locator('a.fixed[href="/report"]').count();
+  await p.goto(BASE + '/data'); await p.waitForTimeout(800);
+  const onData = await p.locator('a.fixed[href="/report"]').count();
+  console.log('fab on /report', onReport, 'on /data', onData, onReport === 0 && onData === 1 ? 'RESULT PASS' : 'RESULT FAIL'); await b.close(); })();

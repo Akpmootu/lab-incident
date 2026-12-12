@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/unit/*.test.ts"
+    "test": "tsx --test tests/unit/*.test.ts",
+    "test:e2e": "bash tests/e2e/run-all.sh"
   },
   "dependencies": {
     "@google/genai": "^1.43.0",
