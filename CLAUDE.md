@@ -50,6 +50,10 @@ How work is run here (superpowers plugin):
   (`lab-incident-form-draft`, `version: 2`), `save()` is guarded against double clicks, and the API
   skips/clears rows whose `event_id#entry_no` already exists. Keep all three when touching the save path.
 - Offline saves queue in `lab-incident-pending-submit` and flush on load/online.
+- Telegram sends go through `postTelegram` (an identical copy in each api file that sends): if the group
+  became a supergroup it resends to `migrate_to_chat_id` and returns it; the settings page shows the new id.
+- Logo: `public/icon.svg` (microscope + risk warning); PNGs `icon-180/192/512`, `icon-maskable-512` are
+  rendered from it with Playwright. Bump the cache name in `public/sw.js` when shell files change.
 - Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
   toggles in the Settings sheet.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.

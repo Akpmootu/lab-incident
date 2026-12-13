@@ -1,0 +1,15 @@
+const BASE = process.env.BASE_URL || 'http://localhost:4173';
+const { chromium } = require('playwright');
+const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + n); if (!ok) fails.push(n); };
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p.route('**/api/notify**', r => r.fulfill({ json: { success: true, migratedChatId: '-1001234567890' } }));
+  await p.goto(BASE + '/settings/notifications'); await p.waitForTimeout(1500);
+  check('header logo loads', await p.locator('[data-testid=header-logo]').evaluate(img => img.complete && img.naturalWidth > 0));
+  const links = await p.evaluate(() => [...document.querySelectorAll('link[rel~=icon], link[rel=apple-touch-icon]')].map(l => l.getAttribute('href')));
+  check('favicon and touch icon point at the logo', links.includes('/icon.svg') && links.includes('/icon-180.png'));
+  for (const path of ['/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']) check(`${path} served`, (await p.request.get(BASE + path)).ok());
+  await p.click('text=ส่งข้อความทดสอบ'); await p.waitForTimeout(600);
+  check('new supergroup chat id shown to copy', (await p.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1001234567890'));
+  console.log(fails.length ? 'RESULT FAIL' : 'RESULT PASS'); await b.close(); process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.log('RESULT ERROR', e.message.split('\n')[0]); process.exit(1); });
