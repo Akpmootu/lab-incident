@@ -39,3 +39,17 @@ test('laterDuplicateRows finds rows written by this request whose event_id + ent
   assert.deepEqual(laterDuplicateRows(values, ['a1', 'a2']), [5]); // a2 (sheet row 5) duplicates b2
   assert.deepEqual(laterDuplicateRows(values, ['c1']), []);
 });
+
+test('changedExistingEntries reports retried entries whose form fields differ from the stored row', async () => {
+  const { changedExistingEntries } = await import('../../api/data.ts');
+  const [first] = prepareNewIncidents({ entries: [{ event_id: 'EVT-9', entry_no: 1, incident_date: '2026-12-12', group_type: 'Miss', risk_items: ['a'], initial_response: 'r', impact_level: 'C', likelihood: 2 }] }, now);
+  const stored = INCIDENT_HEADERS.map((key) => { const v = (first as any)[key]; return v === null || v === undefined ? '' : Array.isArray(v) ? JSON.stringify(v) : String(v); });
+  const values = [Array.from(INCIDENT_HEADERS), stored];
+  const same = prepareNewIncidents({ entries: [{ event_id: 'EVT-9', entry_no: 1, incident_date: '2026-12-12', group_type: 'Miss', risk_items: ['a'], initial_response: 'r', impact_level: 'C', likelihood: 2 }] }, now);
+  const edited = prepareNewIncidents({ entries: [
+    { event_id: 'EVT-9', entry_no: 1, incident_date: '2026-12-12', group_type: 'Miss', risk_items: ['a'], initial_response: 'edited', impact_level: 'C', likelihood: 2 },
+    { event_id: 'EVT-9', entry_no: 2, incident_date: '2026-12-12', group_type: 'Miss', risk_items: ['b'] },
+  ] }, now);
+  assert.deepEqual(changedExistingEntries(same, values), []);
+  assert.deepEqual(changedExistingEntries(edited, values), [1]); // entry 2 is new, not changed
+});

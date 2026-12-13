@@ -2,12 +2,19 @@ const APP_URL = `${(process.env.APP_URL || 'https://lab-incident.vercel.app').re
 function bangkokDate() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
 function bangkokHourMinute() { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()); }
 
+/** Why this cron call is refused, or null to run it. On Vercel the call must carry `Authorization: Bearer <CRON_SECRET>`
+ *  (Vercel Cron adds it when the CRON_SECRET env var is set); a user-agent alone can be faked by anyone. */
+export function cronAuthError(headers: Record<string, any> = {}, env: Record<string, string | undefined> = {}): string | null {
+  const secret = (env.CRON_SECRET || '').trim();
+  if (secret) return headers.authorization === `Bearer ${secret}` ? null : 'Unauthorized';
+  if (env.VERCEL || env.NODE_ENV === 'production') return 'CRON_SECRET is not set; add it in the Vercel project environment variables';
+  return null; // local development
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && req.headers.authorization !== `Bearer ${cronSecret}`) return res.status(401).json({ error: 'Unauthorized' });
-  const isCron = req.headers['user-agent']?.includes('vercel-cron');
-  if (!cronSecret && process.env.NODE_ENV === 'production' && !isCron) return res.status(401).json({ error: 'Set CRON_SECRET or call from Vercel Cron' });
+  const authError = cronAuthError(req.headers, process.env);
+  if (authError) return res.status(401).json({ error: authError });
   try {
     const origin = `https://${req.headers.host || 'lab-incident.vercel.app'}`;
     const [incidentResponse, settingsResponse] = await Promise.all([fetch(`${origin}/api/data`), fetch(`${origin}/api/data?view=settings`)]);
