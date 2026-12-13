@@ -3,7 +3,7 @@
 # (or set BASE_URL). Uses the globally available Playwright; screenshots go to SHOT_DIR (default: os tmpdir).
 cd "$(dirname "$0")"
 status=0
-for t in form fixes detail fab matrix-item dup; do
+for t in form fixes detail fab matrix-item dup branding; do
   out=$(node "$t.cjs" 2>&1); code=$?
   echo "== $t: $(echo "$out" | grep -E 'RESULT' | tail -1)"
   echo "$out" | grep -E '^FAIL' || true

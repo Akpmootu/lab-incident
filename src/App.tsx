@@ -41,13 +41,15 @@ export default function App() {
               transition={{ duration: 0.5, ease: "easeOut" }}
               className="flex flex-col items-center gap-6"
             >
-              <div className="relative w-24 h-24 rounded-3xl bg-gradient-to-br from-maroon-700 to-maroon-900 flex items-center justify-center text-white shadow-2xl shadow-maroon-500/30">
-                <div className="absolute inset-0 rounded-3xl border-2 border-white/20 animate-ping"></div>
-                <motion.i 
-                  animate={{ scale: [1, 1.1, 1] }}
+              <div className="relative w-24 h-24 rounded-3xl shadow-2xl shadow-maroon-500/30">
+                <div className="absolute inset-0 rounded-3xl border-2 border-maroon-300/40 animate-ping"></div>
+                <motion.img
+                  src="/icon.svg"
+                  alt=""
+                  animate={{ scale: [1, 1.06, 1] }}
                   transition={{ repeat: Infinity, duration: 2, ease: "easeInOut" }}
-                  className="fa-solid fa-microscope text-5xl drop-shadow-lg"
-                ></motion.i>
+                  className="relative h-24 w-24 rounded-3xl"
+                />
               </div>
               <div className="text-center space-y-2">
                 <h1 className="text-3xl font-bold text-slate-800 tracking-tight">ระบบบันทึกอุบัติการณ์ความเสี่ยง</h1>

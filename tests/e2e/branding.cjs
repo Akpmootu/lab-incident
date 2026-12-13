@@ -1,0 +1,38 @@
+const BASE = process.env.BASE_URL || 'http://localhost:4173';
+const { chromium } = require('playwright');
+const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + n); if (!ok) fails.push(n); };
+(async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p.route('**/api/notify**', r => r.fulfill({ json: { success: true, migratedChatId: '-1001234567890' } }));
+  await p.goto(BASE + '/settings/notifications'); await p.waitForTimeout(1500);
+  check('header logo loads', await p.locator('[data-testid=header-logo]').evaluate(img => img.complete && img.naturalWidth > 0));
+  const links = await p.evaluate(() => [...document.querySelectorAll('link[rel~=icon], link[rel=apple-touch-icon]')].map(l => l.getAttribute('href')));
+  check('favicon and touch icon point at the logo', links.includes('/icon.svg') && links.includes('/icon-180.png'));
+  for (const path of ['/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']) check(`${path} served`, (await p.request.get(BASE + path)).ok());
+  await p.click('text=ส่งข้อความทดสอบ'); await p.waitForTimeout(600);
+  check('new supergroup chat id shown to copy', (await p.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1001234567890'));
+  const p2 = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p2.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p2.route('**/api/notify**', r => r.fulfill({ status: 500, json: { error: 'Forbidden: bot is not a member of the supergroup chat', migratedChatId: '-1009999999999' } }));
+  await p2.goto(BASE + '/settings/notifications'); await p2.waitForTimeout(1200);
+  await p2.click('text=ส่งข้อความทดสอบ'); await p2.waitForTimeout(600);
+  const status = await p2.locator('[role=status]').first().innerText();
+  check('failed send explains in Thai and shows Telegram text', status.includes('บอทไม่ได้อยู่ในกลุ่ม') && status.includes('not a member'));
+  check('failed send still shows the new chat id', (await p2.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1009999999999'));
+  const p3 = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p3.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p3.route('**/api/notify**', r => r.request().method() === 'GET'
+    ? r.fulfill({ json: { bot: { username: 'kongrha_lab_bot', name: 'Lab Bot' }, configuredChatId: '-1009876543210', chats: [{ id: '-1009876543210', title: 'Lab Risk', type: 'supergroup' }, { id: '-4291546267', title: 'Lab old', type: 'group' }] } })
+    : r.fulfill({ status: 500, json: { error: 'Bad Request: chat not found' } }));
+  await p3.goto(BASE + '/settings/notifications'); await p3.waitForTimeout(1200);
+  await p3.click('text=ส่งข้อความทดสอบ'); await p3.waitForTimeout(500);
+  check('chat not found points to the lookup', (await p3.locator('[role=status]').first().innerText()).includes('ค้นหา Chat ID'));
+  await p3.click('[data-testid=find-chats]'); await p3.waitForTimeout(500);
+  const lookup = await p3.locator('[data-testid=chat-lookup]').innerText();
+  check('lookup names the bot', lookup.includes('@kongrha_lab_bot'));
+  check('lookup lists chats with ids', (await p3.locator('[data-testid=chat-row]').count()) === 2 && lookup.includes('-1009876543210'));
+  check('lookup marks the configured chat', lookup.includes('ตรงกับที่ตั้งไว้'));
+  await p3.locator('[data-testid=chat-lookup]').scrollIntoViewIfNeeded();
+  await p3.screenshot({ path: (process.env.SHOT_DIR || require('os').tmpdir()) + '/chat-lookup.png' });
+  console.log(fails.length ? 'RESULT FAIL' : 'RESULT PASS'); await b.close(); process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.log('RESULT ERROR', e.message.split('\n')[0]); process.exit(1); });

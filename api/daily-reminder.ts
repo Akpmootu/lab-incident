@@ -11,6 +11,23 @@ export function cronAuthError(headers: Record<string, any> = {}, env: Record<str
   return null; // local development
 }
 
+/** Sends one Telegram message. When the group was upgraded to a supergroup, Telegram answers with the new chat id:
+ *  send again there and report it, so the owner can update TELEGRAM_CHAT_ID. (Kept identical in every api/ file that sends.) */
+export async function postTelegram(botToken: string, chatId: string, payload: Record<string, unknown>, fetchFn: typeof fetch = fetch): Promise<{ chatId: string; migratedTo: string | null }> {
+  const send = async (id: string) => {
+    const response = await fetchFn(`https://api.telegram.org/bot${botToken}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: id, ...payload }) });
+    return { ok: response.ok, data: await response.json().catch(() => ({})) as any };
+  };
+  const first = await send(chatId);
+  if (first.ok) return { chatId, migratedTo: null };
+  const migrated = first.data?.parameters?.migrate_to_chat_id;
+  if (!migrated) throw new Error(first.data?.description || 'Telegram send failed');
+  const newId = String(migrated);
+  const second = await send(newId);
+  if (!second.ok) throw Object.assign(new Error(second.data?.description || 'Telegram send failed'), { migratedTo: newId });
+  return { chatId: newId, migratedTo: newId };
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
   const authError = cronAuthError(req.headers, process.env);
@@ -35,9 +52,9 @@ export default async function handler(req: any, res: any) {
     const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim().replace(/^bot/i, '');
     const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
     if (!botToken || !chatId) throw new Error('Telegram credentials are not configured');
-    const telegramResponse = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'เปิดระบบ Lab Incident', url: APP_URL }], [{ text: `ดูรายการเกิน SLA (${overdue})`, url: `${APP_URL}data?status=open` }, { text: `ดูรายการรอ Verify (${verifyQueue})`, url: `${APP_URL}data?status=Resolved` }]] } }) });
-    if (!telegramResponse.ok) throw new Error((await telegramResponse.json()).description || 'Telegram send failed');
-    return res.status(200).json({ success: true, date: today, todayCount, overdue, repeatOverdue, verifyQueue });
+    const sent = await postTelegram(botToken, chatId, { text: message, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: 'เปิดระบบ Lab Incident', url: APP_URL }], [{ text: `ดูรายการเกิน SLA (${overdue})`, url: `${APP_URL}data?status=open` }, { text: `ดูรายการรอ Verify (${verifyQueue})`, url: `${APP_URL}data?status=Resolved` }]] } });
+    if (sent.migratedTo) console.warn(`Telegram group moved: set TELEGRAM_CHAT_ID=${sent.migratedTo}`);
+    return res.status(200).json({ success: true, date: today, todayCount, overdue, repeatOverdue, verifyQueue, migratedChatId: sent.migratedTo });
   } catch (error: any) {
     console.error('Daily reminder error:', error);
     return res.status(500).json({ error: error.message || 'Daily reminder failed' });

@@ -53,10 +53,16 @@ How work is run here (superpowers plugin):
   (`src/lib/pendingSave.ts`). The draft is cleared after a flush only when it is the record that was sent, unchanged.
 - A retry whose `event_id#entry_no` already exists with other values is not overwritten; the API returns
   `changed: [entry_no]` and the form warns the user.
+- Telegram sends go through `postTelegram` (an identical copy in each api file that sends): if the group
+  became a supergroup it resends to `migrate_to_chat_id` and returns it; the settings page shows the new id.
+  `GET /api/notify?view=chats` (getMe + getUpdates) powers the settings page's "ค้นหา Chat ID" lookup.
+- Logo: `public/icon.svg` (microscope + risk warning); PNGs `icon-180/192/512`, `icon-maskable-512` are
+  rendered from it with Playwright. Bump the cache name in `public/sw.js` when shell files change.
 - Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
   toggles in the Settings sheet. On Vercel both need the `CRON_SECRET` env var (Vercel Cron sends it as a bearer
   token); without it they refuse every call.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
+- Settings booleans come back from Sheets as "TRUE"/"FALSE": always parse with `parseSettings` (case-insensitive).
 
 ## Known open items
 - Telegram messages over 4096 chars (≈18+ entries in one event) are not split.
