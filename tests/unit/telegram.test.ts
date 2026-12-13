@@ -23,6 +23,11 @@ for (const [name, postTelegram] of [['notify', fromNotify], ['daily', fromDaily]
     assert.deepEqual(result, { chatId: '-1001234567890', migratedTo: '-1001234567890' });
   });
 
+  test(`${name}: when the resend to the supergroup fails, the error still carries the new id`, async () => {
+    const { fn } = fakeFetch([upgraded, { ok: false, body: { ok: false, description: 'Forbidden: bot is not a member of the supergroup chat' } }]);
+    await assert.rejects(postTelegram('TOKEN', '-4291546267', { text: 'hi' }, fn), (error: any) => /not a member/.test(error.message) && error.migratedTo === '-1001234567890');
+  });
+
   test(`${name}: other Telegram errors are thrown with Telegram's description`, async () => {
     const { fn } = fakeFetch([{ ok: false, body: { ok: false, description: 'Forbidden: bot was kicked' } }]);
     await assert.rejects(postTelegram('TOKEN', '-1', { text: 'hi' }, fn), /bot was kicked/);

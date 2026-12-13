@@ -58,7 +58,7 @@ export async function postTelegram(botToken: string, chatId: string, payload: Re
   if (!migrated) throw new Error(first.data?.description || 'Telegram send failed');
   const newId = String(migrated);
   const second = await send(newId);
-  if (!second.ok) throw new Error(second.data?.description || 'Telegram send failed');
+  if (!second.ok) throw Object.assign(new Error(second.data?.description || 'Telegram send failed'), { migratedTo: newId });
   return { chatId: newId, migratedTo: newId };
 }
 

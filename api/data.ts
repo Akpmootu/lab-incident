@@ -142,7 +142,16 @@ async function ensureSettingsSheet() {
 async function getSettings() {
   await ensureSettingsSheet();
   const result = await getValues(SETTINGS_RANGE);
-  return { ...DEFAULT_SETTINGS, ...Object.fromEntries((result.values || []).slice(1).filter((row: any[]) => row[0] && row[0] in DEFAULT_SETTINGS).map((row: any[]) => [row[0], typeof DEFAULT_SETTINGS[row[0] as keyof typeof DEFAULT_SETTINGS] === 'boolean' ? row[1] === true || row[1] === 'true' : String(row[1] || DEFAULT_SETTINGS[row[0] as keyof typeof DEFAULT_SETTINGS])])) };
+  return parseSettings(result.values || []);
+}
+
+/** Settings rows → values. Sheets stores booleans and reads them back as "TRUE"/"FALSE", so compare case-insensitively. */
+export function parseSettings(values: any[][]): typeof DEFAULT_SETTINGS {
+  const parsed = values.slice(1).filter((row) => row?.[0] && row[0] in DEFAULT_SETTINGS).map((row) => {
+    const key = row[0] as keyof typeof DEFAULT_SETTINGS;
+    return [key, typeof DEFAULT_SETTINGS[key] === 'boolean' ? String(row[1]).trim().toLowerCase() === 'true' : String(row[1] || DEFAULT_SETTINGS[key])];
+  });
+  return { ...DEFAULT_SETTINGS, ...Object.fromEntries(parsed) };
 }
 
 async function saveSettings(settings: Record<string, boolean>) {
@@ -173,7 +182,7 @@ export async function postTelegram(botToken: string, chatId: string, payload: Re
   if (!migrated) throw new Error(first.data?.description || 'Telegram send failed');
   const newId = String(migrated);
   const second = await send(newId);
-  if (!second.ok) throw new Error(second.data?.description || 'Telegram send failed');
+  if (!second.ok) throw Object.assign(new Error(second.data?.description || 'Telegram send failed'), { migratedTo: newId });
   return { chatId: newId, migratedTo: newId };
 }
 
