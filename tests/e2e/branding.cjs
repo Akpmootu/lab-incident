@@ -11,5 +11,13 @@ const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL '
   for (const path of ['/icon.svg', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png']) check(`${path} served`, (await p.request.get(BASE + path)).ok());
   await p.click('text=ส่งข้อความทดสอบ'); await p.waitForTimeout(600);
   check('new supergroup chat id shown to copy', (await p.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1001234567890'));
+  const p2 = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p2.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p2.route('**/api/notify**', r => r.fulfill({ status: 500, json: { error: 'Forbidden: bot is not a member of the supergroup chat', migratedChatId: '-1009999999999' } }));
+  await p2.goto(BASE + '/settings/notifications'); await p2.waitForTimeout(1200);
+  await p2.click('text=ส่งข้อความทดสอบ'); await p2.waitForTimeout(600);
+  const status = await p2.locator('[role=status]').first().innerText();
+  check('failed send explains in Thai and shows Telegram text', status.includes('บอทไม่ได้อยู่ในกลุ่ม') && status.includes('not a member'));
+  check('failed send still shows the new chat id', (await p2.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1009999999999'));
   console.log(fails.length ? 'RESULT FAIL' : 'RESULT PASS'); await b.close(); process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.log('RESULT ERROR', e.message.split('\n')[0]); process.exit(1); });

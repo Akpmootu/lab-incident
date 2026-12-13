@@ -57,6 +57,7 @@ How work is run here (superpowers plugin):
 - Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
   toggles in the Settings sheet.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
+- Settings booleans come back from Sheets as "TRUE"/"FALSE": always parse with `parseSettings` (case-insensitive).
 
 ## Known open items
 - Telegram messages over 4096 chars (≈18+ entries in one event) are not split.

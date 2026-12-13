@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareNewIncidents, dropExistingEntries, laterDuplicateRows, INCIDENT_HEADERS } from '../../api/data.ts';
+import { prepareNewIncidents, dropExistingEntries, laterDuplicateRows, INCIDENT_HEADERS , parseSettings } from '../../api/data.ts';
 
 const now = '2026-12-12T03:00:00.000Z';
 
@@ -38,4 +38,15 @@ test('laterDuplicateRows finds rows written by this request whose event_id + ent
   assert.deepEqual(laterDuplicateRows(values, ['b1', 'b2']), [3]); // b1 (sheet row 3) duplicates a1; b2 is first for entry 2
   assert.deepEqual(laterDuplicateRows(values, ['a1', 'a2']), [5]); // a2 (sheet row 5) duplicates b2
   assert.deepEqual(laterDuplicateRows(values, ['c1']), []);
+});
+
+test('parseSettings reads TRUE/FALSE as Google Sheets returns them', () => {
+  const s = parseSettings([['key', 'value'], ['enabled', 'TRUE'], ['notifyMiss', 'FALSE'], ['notifyNearMiss', 'true'], ['weeklySummary', true], ['reminderTime', '09:00'], ['unknown', 'x']]);
+  assert.equal(s.enabled, true);
+  assert.equal(s.notifyMiss, false);
+  assert.equal(s.notifyNearMiss, true);
+  assert.equal(s.weeklySummary, true);
+  assert.equal(s.reminderTime, '09:00');
+  assert.equal(s.dailyReminder, true, 'missing keys keep their defaults');
+  assert.equal('unknown' in s, false);
 });
