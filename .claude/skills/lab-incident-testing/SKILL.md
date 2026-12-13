@@ -32,7 +32,7 @@ description: Use when changing lab-incident code — how to write and run unit t
 | `fab.cjs` | new-record button hidden on /report |
 | `matrix-item.cjs` | risk matrix filter by risk item |
 | `dup.cjs` | double click = one POST; two tabs share one event id |
-| `branding.cjs` | logo files and links; new supergroup chat id shown after a test message |
+| `branding.cjs` | logo files and links; new supergroup chat id shown after a test message; Chat ID lookup |
 
 ## Stable selectors (keep them when restyling)
 `review-button`, `confirm-save`, `review-panel`, `review-entry`, `saved-panel`, `add-entry`, `entry-card`,

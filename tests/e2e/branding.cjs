@@ -19,5 +19,20 @@ const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL '
   const status = await p2.locator('[role=status]').first().innerText();
   check('failed send explains in Thai and shows Telegram text', status.includes('บอทไม่ได้อยู่ในกลุ่ม') && status.includes('not a member'));
   check('failed send still shows the new chat id', (await p2.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1009999999999'));
+  const p3 = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p3.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p3.route('**/api/notify**', r => r.request().method() === 'GET'
+    ? r.fulfill({ json: { bot: { username: 'kongrha_lab_bot', name: 'Lab Bot' }, configuredChatId: '-1009876543210', chats: [{ id: '-1009876543210', title: 'Lab Risk', type: 'supergroup' }, { id: '-4291546267', title: 'Lab old', type: 'group' }] } })
+    : r.fulfill({ status: 500, json: { error: 'Bad Request: chat not found' } }));
+  await p3.goto(BASE + '/settings/notifications'); await p3.waitForTimeout(1200);
+  await p3.click('text=ส่งข้อความทดสอบ'); await p3.waitForTimeout(500);
+  check('chat not found points to the lookup', (await p3.locator('[role=status]').first().innerText()).includes('ค้นหา Chat ID'));
+  await p3.click('[data-testid=find-chats]'); await p3.waitForTimeout(500);
+  const lookup = await p3.locator('[data-testid=chat-lookup]').innerText();
+  check('lookup names the bot', lookup.includes('@kongrha_lab_bot'));
+  check('lookup lists chats with ids', (await p3.locator('[data-testid=chat-row]').count()) === 2 && lookup.includes('-1009876543210'));
+  check('lookup marks the configured chat', lookup.includes('ตรงกับที่ตั้งไว้'));
+  await p3.locator('[data-testid=chat-lookup]').scrollIntoViewIfNeeded();
+  await p3.screenshot({ path: (process.env.SHOT_DIR || require('os').tmpdir()) + '/chat-lookup.png' });
   console.log(fails.length ? 'RESULT FAIL' : 'RESULT PASS'); await b.close(); process.exit(fails.length ? 1 : 0);
 })().catch(e => { console.log('RESULT ERROR', e.message.split('\n')[0]); process.exit(1); });
