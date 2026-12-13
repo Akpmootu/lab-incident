@@ -32,6 +32,26 @@ async function fill(p) {
     check('1c. draft cleared after flush', await p.evaluate(() => localStorage.getItem('lab-incident-form-draft')) === null);
     check('1c. user told it was sent', await p.locator('[data-testid=flushed-notice]').count() === 1);
     await p.close(); }
+  // 1d. flushed queue sends its Telegram alert; a draft for a newer event is kept
+  { const p = await b.newPage({ viewport: { width: 1300, height: 1000 } }); const alerts = [];
+    await p.route('**/api/data**', r => { if (r.request().method() === 'POST') return r.fulfill({ status: 201, json: { data: [{ id: 'r1' }] } }); if (r.request().url().includes('view=settings')) return r.fulfill({ json: { data: { enabled: true, notifyMiss: true, notifyNearMiss: true } } }); return r.fulfill({ json: { data: [] } }); });
+    await p.route('**/api/notify**', r => { alerts.push(r.request().postDataJSON().message); return r.fulfill({ json: {} }); });
+    await p.goto(BASE + '/data'); await p.evaluate(() => { localStorage.clear();
+      localStorage.setItem('lab-incident-form-draft', JSON.stringify({ version: 2, eventId: 'EVT-NEW', header: { incident_date: '2026-12-02', group_type: 'Near Miss', process_type: 'Analytical', incident_details: 'newer event', responsible_person: 'x' }, entries: [{ key: 'k1', item: 'สิ่งส่งตรวจ Hemolysis', custom: false, risk_type: 'Clinic', initial_response: 'r', impact_level: 'C', likelihood: '2', causing_department: 'LAB' }] }));
+      localStorage.setItem('lab-incident-pending-submit', JSON.stringify({ data: { entries: [{ event_id: 'EVT-OLD', entry_no: 1 }] }, notify: { group_type: 'Miss', message: 'queued alert' } })); });
+    await p.goto(BASE + '/report'); await p.waitForTimeout(1200);
+    check('1d. queued Telegram alert sent after flush', alerts.length === 1 && alerts[0] === 'queued alert');
+    check('1d. draft of a newer event kept', (await p.evaluate(() => JSON.parse(localStorage.getItem('lab-incident-form-draft') || 'null')?.eventId)) === 'EVT-NEW');
+    check('1d. form still shows the newer event', (await p.locator('[name=incident_details]').inputValue()) === 'newer event');
+    await p.close(); }
+  // 1e. retry that hits rows already saved with other values warns the user
+  { const p = await b.newPage({ viewport: { width: 1300, height: 1000 } });
+    await p.route('**/api/data**', r => { if (r.request().method() === 'POST') return r.fulfill({ status: 200, json: { data: [], duplicate: true, changed: [1] } }); return r.fulfill({ json: { data: [] } }); });
+    await p.route('**/api/notify**', r => r.fulfill({ json: {} }));
+    await p.goto(BASE + '/report'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(800);
+    await fill(p); await p.click('[data-testid=confirm-save]'); await p.waitForTimeout(1000);
+    check('1e. changed entries are named on the saved panel', (await p.locator('[data-testid=changed-warning]').innerText().catch(() => '')).includes('รายการที่ 1'));
+    await p.close(); }
   // 2. Offline Drafts shows new-shape draft and pending entries
   { const p = await b.newPage({ viewport: { width: 1300, height: 1000 } });
     await p.route('**/api/data**', r => r.fulfill({ json: { data: [] } }));

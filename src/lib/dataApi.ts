@@ -69,10 +69,11 @@ export async function createIncident(data: Omit<IncidentRecord, 'id' | 'created_
   return result.data;
 }
 
-/** Saves every risk entry of one event as its own row; returns the created rows. */
-export async function createIncidentEvent(rows: Record<string, unknown>[]): Promise<IncidentRecord[]> {
-  const result = await request<{ data: IncidentRecord[] }>({ method: 'POST', body: JSON.stringify({ entries: rows }) });
-  return result.data;
+/** Saves every risk entry of one event as its own row. `data` holds the rows created now;
+ *  `changed` lists entry_no of rows already in the sheet from an earlier try whose values differ (not overwritten). */
+export async function createIncidentEvent(rows: Record<string, unknown>[]): Promise<{ data: IncidentRecord[]; changed: number[] }> {
+  const result = await request<{ data: IncidentRecord[]; changed?: number[] }>({ method: 'POST', body: JSON.stringify({ entries: rows }) });
+  return { data: result.data || [], changed: Array.isArray(result.changed) ? result.changed : [] };
 }
 
 export async function updateIncident(id: string, data: Partial<IncidentRecord>) {

@@ -195,6 +195,26 @@ export function dropExistingEntries(rows: Row[], values: any[][] = []): Row[] {
   return rows.filter((row) => !row.event_id || !existing.has(`${row.event_id}#${row.entry_no}`));
 }
 
+/** Form fields a staff member fills in; a retry with different values here means edits made after the first save. */
+const FORM_FIELDS = ['incident_date', 'group_type', 'process_type', 'responsible_person', 'risk_type', 'risk_items', 'other_risk_item', 'incident_details', 'initial_response', 'impact_level', 'likelihood', 'causing_department'] as const;
+
+/** entry_no of rows that already exist in the sheet (same event_id + entry_no) but whose form fields differ from this request.
+ *  Those rows are not overwritten, so the caller can tell the user which edits were not saved. */
+export function changedExistingEntries(rows: Row[], values: any[][] = []): number[] {
+  const eventCol = INCIDENT_HEADERS.indexOf('event_id');
+  const entryCol = INCIDENT_HEADERS.indexOf('entry_no');
+  const stored = new Map<string, any[]>();
+  values.slice(1).forEach((row) => { if (row?.[0] && row[eventCol]) { const key = `${row[eventCol]}#${row[entryCol]}`; if (!stored.has(key)) stored.set(key, row); } });
+  const cell = (value: any) => String(value ?? '');
+  return rows.filter((row) => {
+    if (!row.event_id) return false;
+    const existing = stored.get(`${row.event_id}#${row.entry_no}`);
+    if (!existing) return false;
+    const incoming = objectToRow(row, INCIDENT_HEADERS);
+    return FORM_FIELDS.some((key) => { const i = INCIDENT_HEADERS.indexOf(key); return cell(incoming[i]) !== cell(existing[i]); });
+  }).map((row) => Number(row.entry_no));
+}
+
 /** Sheet row numbers (1-based) of rows written by this request (ownIds) whose event_id + entry_no already appear in an earlier row.
  *  Two requests racing with the same event both append; each then clears only its own later copies, so exactly one copy stays. */
 export function laterDuplicateRows(values: any[][] = [], ownIds: string[]): number[] {
@@ -242,8 +262,9 @@ export default async function handler(req: any, res: any) {
       const incidents = prepareNewIncidents(body, new Date().toISOString());
       if (!incidents.length) return res.status(400).json({ error: 'No risk entries to save' });
       const current = await ensureIncidentHeaders();
+      const changed = changedExistingEntries(incidents, current.values);
       let fresh = dropExistingEntries(incidents, current.values);
-      if (!fresh.length) return res.status(200).json({ data: Array.isArray(body.entries) ? [] : incidents[0], duplicate: true });
+      if (!fresh.length) return res.status(200).json({ data: Array.isArray(body.entries) ? [] : incidents[0], duplicate: true, changed });
       await appendRange(INCIDENT_RANGE, fresh.map((incident) => objectToRow(incident, INCIDENT_HEADERS)));
       // A concurrent save of the same event may have appended the same entries; keep only the first copy.
       const duplicateRows = laterDuplicateRows((await getValues(INCIDENT_RANGE)).values, fresh.map((incident) => incident.id));
@@ -252,11 +273,11 @@ export default async function handler(req: any, res: any) {
         const after = (await getValues(INCIDENT_RANGE)).values || [];
         const kept = new Set(after.map((row: any[]) => row?.[0]));
         fresh = fresh.filter((incident) => kept.has(incident.id));
-        if (!fresh.length) return res.status(200).json({ data: Array.isArray(body.entries) ? [] : incidents[0], duplicate: true });
+        if (!fresh.length) return res.status(200).json({ data: Array.isArray(body.entries) ? [] : incidents[0], duplicate: true, changed });
       }
       const loggedAt = new Date().toISOString();
       await appendRange(HISTORY_RANGE, fresh.map((incident) => [randomUUID(), incident.id, loggedAt, 'System', JSON.stringify({ action: 'created', event_id: incident.event_id || null })]));
-      return res.status(201).json({ data: Array.isArray(body.entries) ? fresh : fresh[0] });
+      return res.status(201).json({ data: Array.isArray(body.entries) ? fresh : fresh[0], changed });
     }
 
     if (req.method === 'PATCH') {
