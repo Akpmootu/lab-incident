@@ -15,11 +15,46 @@ export async function postTelegram(botToken: string, chatId: string, payload: Re
   return { chatId: newId, migratedTo: newId };
 }
 
+type TelegramChat = { id: string; title: string; type: string };
+const CHAT_ORDER = ['supergroup', 'group', 'channel', 'private'];
+
+/** Every chat the bot has seen in getUpdates, once each with its latest title; groups first. */
+export function chatsFromUpdates(updates: any[]): TelegramChat[] {
+  const seen = new Map<string, TelegramChat>();
+  for (const update of updates || []) {
+    for (const holder of [update.message, update.edited_message, update.channel_post, update.my_chat_member, update.chat_member, update.callback_query?.message]) {
+      const chat = holder?.chat;
+      if (!chat?.id) continue;
+      const id = String(chat.id);
+      const title = chat.title || [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.username || id;
+      seen.set(id, { id, title, type: chat.type || '' });
+    }
+  }
+  const rank = (type: string) => (CHAT_ORDER.indexOf(type) + CHAT_ORDER.length + 1) % (CHAT_ORDER.length + 1);
+  return [...seen.values()].map((chat, index) => ({ chat, index })).sort((a, b) => rank(a.chat.type) - rank(b.chat.type) || a.index - b.index).map(({ chat }) => chat);
+}
+
+const missingVars = (botToken: string, chatId: string) => [!botToken && 'TELEGRAM_BOT_TOKEN', !chatId && 'TELEGRAM_CHAT_ID'].filter(Boolean);
+
 export default async function handler(req: any, res: any) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const botToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim().replace(/^bot/i, '');
   const chatId = (process.env.TELEGRAM_CHAT_ID || '').trim();
-  if (!botToken || !chatId) return res.status(500).json({ error: 'Telegram credentials are not configured' });
+
+  // GET ?view=chats: which bot the token belongs to and which chats it can see (helps find the right TELEGRAM_CHAT_ID).
+  if (req.method === 'GET' && req.query?.view === 'chats') {
+    if (!botToken) return res.status(500).json({ error: 'Telegram credentials are not configured', missing: ['TELEGRAM_BOT_TOKEN'] });
+    try {
+      const call = async (method: string) => { const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`); const data: any = await response.json().catch(() => ({})); if (!response.ok || !data.ok) throw new Error(data.description || `${method} failed`); return data.result; };
+      const me = await call('getMe');
+      const updates = await call('getUpdates?allowed_updates=%5B%22message%22%2C%22my_chat_member%22%2C%22channel_post%22%5D');
+      return res.status(200).json({ bot: { username: me.username, name: me.first_name }, configuredChatId: chatId, chats: chatsFromUpdates(updates) });
+    } catch (error: any) {
+      return res.status(502).json({ error: error.message || 'Telegram lookup failed' });
+    }
+  }
+
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!botToken || !chatId) return res.status(500).json({ error: 'Telegram credentials are not configured', missing: missingVars(botToken, chatId) });
   try {
     const message = String(req.body?.message || '').trim();
     if (!message) return res.status(400).json({ error: 'Missing message' });
