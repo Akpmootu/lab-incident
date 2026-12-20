@@ -117,21 +117,24 @@ html, body, #root { max-width: 100%; overflow-x: hidden; }
 .impact-tooltip { animation: impact-tooltip-in 160ms ease-out; }
 @keyframes impact-tooltip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-/* Printable incident report (/incident/:id/report) */
-.report-info th, .report-info td { border: 1px solid #1e293b; padding: 4px 8px; text-align: left; vertical-align: top; }
-.report-info th { width: 22%; background: #f1f5f9; font-weight: 700; }
-.report-grid th, .report-grid td { border: 1px solid #334155; padding: 3px 6px; vertical-align: top; }
-.report-grid th { background: #f1f5f9; font-weight: 700; text-align: center; }
+/* Printable incident report (/incident/:id/report): TH Sarabun IT๙ (prints Thai digits), A4 per ISO 216 */
+@font-face { font-family: 'THSarabunIT9'; font-weight: 400; font-display: block; src: local('TH SarabunIT๙'), local('THSarabunIT๙'), url('/fonts/THSarabunIT9.ttf') format('truetype'); }
+@font-face { font-family: 'THSarabunIT9'; font-weight: 700; font-display: block; src: local('TH SarabunIT๙ Bold'), local('THSarabunIT๙-Bold'), url('/fonts/THSarabunIT9-Bold.ttf') format('truetype'); }
+.report-font { font-family: 'THSarabunIT9', 'TH SarabunIT๙', 'TH Sarabun New', 'TH SarabunPSK', serif; }
+.report-info th, .report-info td { border: 1px solid #000; padding: .4mm 2mm; text-align: left; vertical-align: top; }
+.report-info th { width: 22%; background: #eef1f5; font-weight: 700; }
+.report-grid th, .report-grid td { border: 1px solid #000; padding: .2mm 1.2mm; vertical-align: top; }
+.report-grid th { background: #eef1f5; font-weight: 700; text-align: center; }
 .report-degree, .report-info th, .report-grid th, .report-section h2 { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 @media print {
   @page {
-    size: A4;
-    margin: 12mm 12mm 16mm;
-    @bottom-left { content: "กลุ่มงานเทคนิคการแพทย์ โรงพยาบาลกงหรา · Lab Incident"; font-size: 8pt; color: #475569; }
-    @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font-size: 8pt; color: #475569; }
+    size: 210mm 297mm;
+    margin: 12mm 15mm 16mm;
+    @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font-family: 'THSarabunIT9', 'TH SarabunIT๙', serif; font-size: 12pt; }
   }
   html, body, #root { overflow: visible !important; background: #fff !important; }
   .report-page { background: #fff !important; padding: 0 !important; min-height: 0 !important; }
-  .report-sheet { zoom: 1 !important; width: auto !important; margin: 0 !important; max-width: none !important; padding: 0 !important; box-shadow: none !important; }
-  .report-section, .report-grid tr, .report-signatures { break-inside: avoid; }
+  .report-paper { zoom: 1 !important; width: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+  .report-grid tr, .report-signatures, .report-info, .report-section h2 { break-inside: avoid; }
+  .report-section h2 { break-after: avoid; }
 }

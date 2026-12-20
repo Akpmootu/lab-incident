@@ -53,6 +53,7 @@ export default function DataTable() {
   const [editData, setEditData] = useState<Partial<Incident>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isPrintingAll, setIsPrintingAll] = useState(false);
 
   useEffect(() => {
     loadIncidents();
@@ -349,6 +350,26 @@ export default function DataTable() {
     }
   };
 
+  /** One PDF per event (following the current filters), downloaded together as a zip. */
+  const handlePrintAll = async () => {
+    const events = new Set(filteredData.map(inc => String(inc.event_id || '').trim() || inc.id)).size;
+    const answer = await Swal.fire({ title: 'พิมพ์รายงานทั้งหมด', html: `สร้างรายงาน PDF <b>${events}</b> เหตุการณ์ (แยก 1 ไฟล์ต่อ 1 เหตุการณ์)<br/>ตามตัวกรองที่เลือก แล้วดาวน์โหลดเป็นไฟล์ ZIP`, icon: 'question', showCancelButton: true, confirmButtonText: 'สร้างไฟล์', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#800000' });
+    if (!answer.isConfirmed) return;
+    setIsPrintingAll(true);
+    Swal.fire({ title: 'กำลังสร้างรายงาน…', html: `<span id="print-all-progress">0 / ${events}</span>`, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    try {
+      const [{ eventReportsZip }, { downloadBlob }] = await Promise.all([import('../lib/bulkReports'), import('../lib/reportPdf')]);
+      const { zip, count } = await eventReportsZip(filteredData, incidents, (done, total) => { const el = document.getElementById('print-all-progress'); if (el) el.textContent = `${done} / ${total}`; });
+      downloadBlob(zip, `รายงานอุบัติการณ์_${count}เหตุการณ์_${dayjs().format('YYYY-MM-DD')}.zip`);
+      Swal.fire({ icon: 'success', title: 'สร้างรายงานเรียบร้อย', text: `ดาวน์โหลด ${count} ไฟล์ PDF ในไฟล์ ZIP แล้ว`, confirmButtonColor: '#800000' });
+    } catch (error) {
+      console.error('Print all failed:', error);
+      Swal.fire({ icon: 'error', title: 'สร้างรายงานไม่สำเร็จ', text: 'กรุณาลองใหม่อีกครั้ง', confirmButtonColor: '#800000' });
+    } finally {
+      setIsPrintingAll(false);
+    }
+  };
+
   const handleExportExcel = async () => {
     const { value: password } = await Swal.fire({
       title: 'ยืนยันการดึงข้อมูล',
@@ -455,7 +476,17 @@ export default function DataTable() {
             </h2>
             <p className="text-maroon-100 mt-1 opacity-90">รายการอุบัติการณ์ความเสี่ยงทั้งหมด</p>
           </div>
-          <div className="flex gap-4 items-center">
+          <div className="flex flex-wrap justify-end gap-3 items-center">
+            <button
+              onClick={handlePrintAll}
+              data-testid="print-all"
+              disabled={isPrintingAll || filteredData.length === 0}
+              title="สร้าง PDF แยกไฟล์ละ 1 เหตุการณ์ ตามตัวกรองที่เลือก แล้วดาวน์โหลดเป็นไฟล์ ZIP"
+              className="bg-white/10 text-white border border-white/40 hover:bg-white/20 px-4 py-2 rounded-xl transition-colors font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isPrintingAll ? <i className="fa-solid fa-spinner fa-spin"></i> : <i className="fa-solid fa-print"></i>}
+              พิมพ์รายงานทั้งหมด
+            </button>
             <button
               onClick={handleExportExcel}
               disabled={isExporting || filteredData.length === 0}
@@ -739,6 +770,15 @@ export default function DataTable() {
                                 aria-label={`ดูรายละเอียดอุบัติการณ์วันที่ ${formatDateTH(incident.incident_date)}`}
                               >
                                 <i className="fa-solid fa-eye" aria-hidden="true"></i>
+                              </button>
+                              <button 
+                                onClick={() => window.open(`/incident/${encodeURIComponent(incident.id)}/report?print=1`, '_blank')}
+                                data-testid="row-print"
+                                className="w-8 h-8 rounded-full bg-sky-50 text-sky-700 hover:bg-sky-100 flex items-center justify-center transition-colors"
+                                title="พิมพ์รายงาน"
+                                aria-label={`พิมพ์รายงานอุบัติการณ์วันที่ ${formatDateTH(incident.incident_date)}`}
+                              >
+                                <i className="fa-solid fa-print" aria-hidden="true"></i>
                               </button>
                               <button 
                                 onClick={() => handleEditClick(incident)}
