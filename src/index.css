@@ -114,3 +114,5 @@ html, body, #root { max-width: 100%; overflow-x: hidden; }
   table { min-width: 720px; }
   [role="dialog"] > div { max-height: calc(100dvh - 32px); }
 }
+.impact-tooltip { animation: impact-tooltip-in 160ms ease-out; }
+@keyframes impact-tooltip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
