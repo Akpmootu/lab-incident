@@ -1,4 +1,6 @@
-export interface AdminConfig { clientId: string; configured: boolean }
+/** `google` / `password`: which sign-in methods the server has set up. */
+export interface AdminConfig { clientId: string; google: boolean; password: boolean; configured: boolean }
+export const NO_ADMIN_CONFIG: AdminConfig = { clientId: '', google: false, password: false, configured: false };
 
 async function call<T>(options: RequestInit = {}, query = ''): Promise<{ ok: boolean; status: number; body: T & { error?: string } }> {
   const response = await fetch(`/api/auth${query}`, { credentials: 'same-origin', ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
@@ -8,7 +10,7 @@ async function call<T>(options: RequestInit = {}, query = ''): Promise<{ ok: boo
 
 export async function fetchAdminConfig(): Promise<AdminConfig> {
   const { body } = await call<{ data: AdminConfig }>({}, '?view=config');
-  return body.data || { clientId: '', configured: false };
+  return body.data || NO_ADMIN_CONFIG;
 }
 
 /** The signed-in admin's email, or null. */
@@ -19,6 +21,13 @@ export async function fetchAdminSession(): Promise<string | null> {
 
 export async function adminLogin(credential: string): Promise<string> {
   const { ok, body } = await call<{ data: { email: string } }>({ method: 'POST', body: JSON.stringify({ credential }) });
+  if (!ok) throw new Error(body.error || 'เข้าสู่ระบบไม่สำเร็จ');
+  return body.data.email;
+}
+
+/** Signs in with the temporary admin password (ADMIN_PASSWORD). */
+export async function adminPasswordLogin(password: string): Promise<string> {
+  const { ok, body } = await call<{ data: { email: string } }>({ method: 'POST', body: JSON.stringify({ password }) });
   if (!ok) throw new Error(body.error || 'เข้าสู่ระบบไม่สำเร็จ');
   return body.data.email;
 }

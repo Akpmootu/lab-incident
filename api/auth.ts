@@ -3,7 +3,8 @@ import { OAuth2Client } from 'google-auth-library';
 
 /**
  * Admin login for /admin: Google Sign-In (ID token) → an HMAC-signed, HttpOnly session cookie.
- * Env: GOOGLE_OAUTH_CLIENT_ID (Web client), ADMIN_EMAILS (comma list). The signing key is
+ * Env: GOOGLE_OAUTH_CLIENT_ID (Web client), ADMIN_EMAILS (comma list). ADMIN_PASSWORD is an optional
+ * temporary password that signs in as the first ADMIN_EMAILS entry (until Google sign-in is set up). The signing key is
  * ADMIN_SESSION_SECRET, or else derived from the service-account key, so no extra secret is required.
  * `readSession` is kept identical in every api/ file that guards admin actions.
  */
@@ -46,11 +47,21 @@ export function sessionCookie(token: string): string {
   return `lab_admin=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${token ? MAX_AGE_S : 0}`;
 }
 
+/** Constant-time check of the temporary admin password (hashing first evens out the lengths). */
+export function passwordMatches(given: unknown): boolean {
+  const expected = process.env.ADMIN_PASSWORD || '';
+  if (!expected || typeof given !== 'string' || !given) return false;
+  const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
+  return crypto.timingSafeEqual(digest(given), digest(expected));
+}
+
 export default async function handler(req: any, res: any) {
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || '';
-  const configured = Boolean(clientId && adminEmails().length);
+  const google = Boolean(clientId && adminEmails().length);
+  const password = Boolean(process.env.ADMIN_PASSWORD && adminEmails().length);
+  const configured = google || password;
 
-  if (req.method === 'GET' && req.query?.view === 'config') return res.status(200).json({ data: { clientId, configured } });
+  if (req.method === 'GET' && req.query?.view === 'config') return res.status(200).json({ data: { clientId, google, password, configured } });
   if (req.method === 'GET') {
     const email = readSession(req.headers?.cookie);
     return email ? res.status(200).json({ data: { email } }) : res.status(401).json({ error: 'ยังไม่ได้เข้าสู่ระบบ' });
@@ -60,7 +71,16 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({ success: true });
   }
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (!configured) return res.status(503).json({ error: 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบผู้ดูแล (GOOGLE_OAUTH_CLIENT_ID, ADMIN_EMAILS)' });
+
+  if (req.body && 'password' in req.body) {
+    if (!password) return res.status(503).json({ error: 'ยังไม่ได้ตั้งค่ารหัสผ่านผู้ดูแล (ADMIN_PASSWORD, ADMIN_EMAILS)' });
+    if (!passwordMatches(req.body.password)) return res.status(401).json({ error: 'รหัสผ่านไม่ถูกต้อง' });
+    const email = adminEmails()[0];
+    res.setHeader('Set-Cookie', sessionCookie(signSession(email)));
+    return res.status(200).json({ data: { email } });
+  }
+
+  if (!google) return res.status(503).json({ error: 'ยังไม่ได้ตั้งค่าการเข้าสู่ระบบผู้ดูแล (GOOGLE_OAUTH_CLIENT_ID, ADMIN_EMAILS)' });
 
   try {
     const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken: String(req.body?.credential || ''), audience: clientId });

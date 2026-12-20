@@ -58,3 +58,44 @@ test('saving settings and the Telegram chat lookup need an admin session', async
   await notify({ method: 'GET', query: { view: 'chats' }, headers: {} }, chats);
   assert.equal(chats.code, 401);
 });
+
+test('config says which sign-in methods are set up', async () => {
+  const { default: auth } = await import('../../api/auth.ts');
+  delete process.env.GOOGLE_OAUTH_CLIENT_ID;
+  process.env.ADMIN_PASSWORD = 'correct-horse-battery';
+  const res = fakeRes();
+  await auth({ method: 'GET', query: { view: 'config' }, headers: {} }, res);
+  assert.deepEqual(res.body.data, { clientId: '', google: false, password: true, configured: true });
+  delete process.env.ADMIN_PASSWORD;
+  const none = fakeRes();
+  await auth({ method: 'GET', query: { view: 'config' }, headers: {} }, none);
+  assert.deepEqual(none.body.data, { clientId: '', google: false, password: false, configured: false });
+});
+
+test('the temporary password signs in as the first admin email', async () => {
+  const { default: auth } = await import('../../api/auth.ts');
+  process.env.ADMIN_PASSWORD = 'correct-horse-battery';
+  const ok = fakeRes();
+  await auth({ method: 'POST', query: {}, headers: {}, body: { password: 'correct-horse-battery' } }, ok);
+  assert.equal(ok.code, 200);
+  assert.equal(ok.body.data.email, 'admin@example.com');
+  const token = ok.headers['Set-Cookie'].split(';')[0].slice('lab_admin='.length);
+  assert.equal(readSession(`lab_admin=${token}`), 'admin@example.com');
+
+  for (const password of ['wrong', '', 'correct-horse-battery ']) {
+    const bad = fakeRes();
+    await auth({ method: 'POST', query: {}, headers: {}, body: { password } }, bad);
+    assert.equal(bad.code, 401, `refuses ${JSON.stringify(password)}`);
+    assert.equal(bad.headers['Set-Cookie'], undefined);
+  }
+  delete process.env.ADMIN_PASSWORD;
+});
+
+test('password sign-in is refused when ADMIN_PASSWORD is not set', async () => {
+  const { default: auth } = await import('../../api/auth.ts');
+  delete process.env.ADMIN_PASSWORD;
+  const res = fakeRes();
+  await auth({ method: 'POST', query: {}, headers: {}, body: { password: '' } }, res);
+  assert.equal(res.code, 503);
+  assert.equal(res.headers['Set-Cookie'], undefined);
+});
