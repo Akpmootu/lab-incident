@@ -16,13 +16,13 @@ function Section({ title, en, children }: { title: string; en: string; children:
   );
 }
 
-function Signature({ role, note, name }: { role: string; note: string; name?: string | null }) {
+function Signature({ role, note, name }: { role: string; note?: string; name?: string | null }) {
   return (
     <div className="text-center leading-[1.6]">
       <p className="flex items-end gap-[2mm]"><span>ลงชื่อ</span><span className="mb-[1.6mm] flex-1 border-b border-dotted border-black" /></p>
       <p className="flex items-end gap-[1mm]"><span>(</span>{name ? <span className="flex-1">{name}</span> : <span className="mb-[1.6mm] flex-1 border-b border-dotted border-black" />}<span>)</span></p>
       <p className="font-bold">{role}</p>
-      <p className="text-[14pt]">{note}</p>
+      <p className="text-[14pt]">{note || '\u00a0'}</p>
       <p className="flex items-end gap-[2mm]"><span>วันที่</span><span className="mb-[1.6mm] flex-1 border-b border-dotted border-black" /></p>
     </div>
   );
@@ -31,14 +31,13 @@ function Signature({ role, note, name }: { role: string; note: string; name?: st
 interface Props {
   report: EventReport;
   qrDataUrl: string;
-  printedAt: string;
 }
 
 /**
  * The A4 incident report of one event. `.report-content` is the 180 mm printable area;
  * elements marked data-block are the places a PDF page may end.
  */
-export default function EventReportSheet({ report, qrDataUrl, printedAt }: Props) {
+export default function EventReportSheet({ report, qrDataUrl }: Props) {
   const { header, entries, highest } = report;
   const top = highest?.degree ? RISK_DEGREES[highest.degree] : null;
   const topGuide = highest ? impactGuide(String(highest.incident.impact_level), (highest.incident.risk_type === 'Non-clinic' ? 'Non-clinic' : 'Clinic') as RiskType) : null;
@@ -103,13 +102,12 @@ export default function EventReportSheet({ report, qrDataUrl, printedAt }: Props
       </Section>
 
       <section data-block data-testid="report-signatures" className="report-signatures mt-[9mm] grid grid-cols-2 gap-[24mm] px-[8mm]">
-        <Signature role="ผู้บันทึกรายงาน" note="ผู้พบ / รายงานเหตุการณ์" name={header.responsible_person} />
+        <Signature role="ผู้รับผิดชอบงาน" />
         <Signature role="หัวหน้ากลุ่มงานเทคนิคการแพทย์" note="ผู้ทบทวน / รับรอง" />
       </section>
 
       <footer data-block className="mt-[6mm] flex justify-between gap-[4mm] border-t border-black pt-[1mm] text-[12pt]">
         <span>{REPORT_ORG} · เอกสารพิมพ์จากระบบ Lab Incident</span>
-        <span>พิมพ์เมื่อ {thaiDateTime(printedAt)}</span>
       </footer>
     </div>
   );

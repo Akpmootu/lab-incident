@@ -12,7 +12,6 @@ export default function IncidentReport() {
   const [qr, setQr] = useState('');
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [exporting, setExporting] = useState(false);
-  const [printedAt] = useState(() => new Date().toISOString());
   const paperRef = useRef<HTMLDivElement>(null);
   const autoPrinted = useRef(false);
 
@@ -81,7 +80,7 @@ export default function IncidentReport() {
       </div>
 
       <div ref={paperRef} data-testid="report-sheet" style={{ zoom }} className="report-paper mx-auto mt-6 min-h-[297mm] w-[210mm] bg-white px-[15mm] pb-[16mm] pt-[12mm] shadow-xl">
-        <EventReportSheet report={report} qrDataUrl={qr} printedAt={printedAt} />
+        <EventReportSheet report={report} qrDataUrl={qr} />
       </div>
     </div>
   );

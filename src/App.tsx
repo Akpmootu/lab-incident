@@ -1,8 +1,9 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import Layout from './components/Layout';
 import { PageSkeleton } from './components/Skeleton';
+import AdminGate from './components/admin/AdminGate';
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const IncidentForm = lazy(() => import('./pages/IncidentForm'));
 const IncidentReport = lazy(() => import('./pages/IncidentReport'));
@@ -15,6 +16,7 @@ const OfflineDrafts = lazy(() => import('./pages/OfflineDrafts'));
 const SystemStatus = lazy(() => import('./pages/SystemStatus'));
 const IncidentDetail = lazy(() => import('./pages/IncidentDetail'));
 const RiskMatrix = lazy(() => import('./pages/RiskMatrix'));
+const AdminHome = lazy(() => import('./pages/AdminHome'));
 
 export default function App() {
   const [isAppLoading, setIsAppLoading] = useState(true);
@@ -79,10 +81,14 @@ export default function App() {
               <Route path="/charts" element={<ChartDashboard />} />
               <Route path="/risk-matrix" element={<RiskMatrix />} />
               <Route path="/data" element={<DataTable />} />
-              <Route path="/audit" element={<AuditLog />} />
-              <Route path="/settings/notifications" element={<NotificationSettings />} />
+              <Route path="/admin" element={<AdminHome />} />
+              <Route path="/admin/audit" element={<AdminGate active="/admin/audit"><AuditLog /></AdminGate>} />
+              <Route path="/admin/notifications" element={<AdminGate active="/admin/notifications"><NotificationSettings /></AdminGate>} />
+              <Route path="/admin/system-status" element={<AdminGate active="/admin/system-status"><SystemStatus /></AdminGate>} />
+              <Route path="/audit" element={<Navigate to="/admin/audit" replace />} />
+              <Route path="/settings/notifications" element={<Navigate to="/admin/notifications" replace />} />
               <Route path="/offline-drafts" element={<OfflineDrafts />} />
-              <Route path="/system-status" element={<SystemStatus />} />
+              <Route path="/system-status" element={<Navigate to="/admin/system-status" replace />} />
               <Route path="/incident/:id" element={<IncidentDetail />} />
               <Route path="/incident/:id/report" element={<IncidentReport />} />
             </Routes>

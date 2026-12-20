@@ -31,7 +31,10 @@ const rows = [
   check('details and correction shown', sheet.includes('QC glucose') && sheet.includes('ใช้น้ำสำรอง'));
   check('group type as text, no checkbox', (await p.locator('[data-testid=report-group]').innerText()).trim() === 'Near Miss' && !sheet.includes('☐'));
   check('no Phase, no RCA section', !sheet.includes('Phase') && !sheet.includes('Root cause'));
-  check('two signature blocks: recorder (named) and head', await p.locator('[data-testid=report-signatures] > div').count() === 2 && (await p.locator('[data-testid=report-signatures]').innerText()).includes('วัลดี สังแก้ว') && !sheet.includes('ผู้รับผิดชอบดำเนินการแก้ไข'));
+  const sigText = await p.locator('[data-testid=report-signatures]').innerText();
+  check('two signature blocks: responsible person and head of group', await p.locator('[data-testid=report-signatures] > div').count() === 2 && sigText.includes('ผู้รับผิดชอบงาน') && sigText.includes('หัวหน้ากลุ่มงานเทคนิคการแพทย์') && !sigText.includes('ผู้บันทึกรายงาน'));
+  check('recorder named once in the info table', sheet.includes('ผู้บันทึกรายงาน') && sheet.includes('วัลดี สังแก้ว'));
+  check('no print time in the footer', !sheet.includes('พิมพ์เมื่อ'));
   const paper = await p.locator('[data-testid=report-sheet]').evaluate(el => { const r = el.getBoundingClientRect(); const z = Number(el.style.zoom || 1); return { w: r.width / z, h: r.height / z }; });
   if (W > 900) check('paper is A4 width 210mm (≈794px) and at least 297mm tall', Math.abs(paper.w - 793.7) < 2 && paper.h >= 1121);
   const sig = await p.locator('[data-testid=report-signatures]').boundingBox(); const corr = await p.locator('text=การแก้ไขเบื้องต้น').boundingBox();
