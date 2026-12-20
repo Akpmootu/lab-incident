@@ -110,3 +110,21 @@ test('normalizeDraft moves details from an older draft entry up to the event', (
   assert.ok(result.entries.every((e: any) => !('incident_details' in e)));
   assert.equal(normalizeDraft({ ...header }, [emptyEntry()]).header.incident_details, 'รายละเอียดเหตุการณ์');
 });
+
+test('RISK_ITEMS follows the risk profile of fiscal year 2570 (Word file)', async () => {
+  const { RISK_ITEMS } = await import('../../src/lib/riskEntries.ts');
+  assert.equal(RISK_ITEMS['Pre-analytical'].length, 13);
+  assert.equal(RISK_ITEMS.Analytical.length, 7);
+  assert.equal(RISK_ITEMS['Post-analytical'].length, 8);
+  assert.equal(RISK_ITEMS['Non-clinic'].length, 12);
+  assert.deepEqual(RISK_ITEMS['Pre-analytical'].slice(-3), ['เจาะเลือดผิดคน/สลับคน', 'ติดบาร์โค้ดสลับTube', 'ผู้ป่วยโดนเจาะเลือดเกิน 3 ครั้ง']);
+  assert.equal(RISK_ITEMS.Analytical[6], 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง');
+  assert.equal(RISK_ITEMS['Post-analytical'][7], 'ไม่ได้รายงานค่าวิกฤตในระบบ/ไม่ได้โทรแจ้งค่าวิกฤต');
+  assert.deepEqual(RISK_ITEMS['Non-clinic'].slice(-2), ['ไม่เบิกหรือจ่ายของตามระยะเวลาที่กำหนด', 'จ่ายของไม่ครบตามรายการเบิก']);
+});
+
+test('currentItemName maps a renamed item to its 2570 name and leaves others alone', async () => {
+  const { currentItemName } = await import('../../src/lib/riskEntries.ts');
+  assert.equal(currentItemName('การเกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/มีอาการข้างเคียงหลังการให้เลือด'), 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง');
+  assert.equal(currentItemName('สิ่งส่งตรวจ Hemolysis'), 'สิ่งส่งตรวจ Hemolysis');
+});
