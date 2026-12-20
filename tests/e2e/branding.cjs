@@ -3,6 +3,7 @@ const { chromium } = require('playwright');
 const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + n); if (!ok) fails.push(n); };
 (async () => { const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 390, height: 844 } });
   await p.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p.route('**/api/auth**', r => r.fulfill({ json: { data: { email: 'admin@example.com' } } }));
   await p.route('**/api/notify**', r => r.fulfill({ json: { success: true, migratedChatId: '-1001234567890' } }));
   await p.goto(BASE + '/settings/notifications'); await p.waitForTimeout(1500);
   check('header logo loads', await p.locator('[data-testid=header-logo]').evaluate(img => img.complete && img.naturalWidth > 0));
@@ -13,6 +14,7 @@ const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL '
   check('new supergroup chat id shown to copy', (await p.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1001234567890'));
   const p2 = await b.newPage({ viewport: { width: 390, height: 844 } });
   await p2.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p2.route('**/api/auth**', r => r.fulfill({ json: { data: { email: 'admin@example.com' } } }));
   await p2.route('**/api/notify**', r => r.fulfill({ status: 500, json: { error: 'Forbidden: bot is not a member of the supergroup chat', migratedChatId: '-1009999999999' } }));
   await p2.goto(BASE + '/settings/notifications'); await p2.waitForTimeout(1200);
   await p2.click('text=ส่งข้อความทดสอบ'); await p2.waitForTimeout(600);
@@ -21,6 +23,7 @@ const fails = []; const check = (n, ok) => { console.log((ok ? 'PASS ' : 'FAIL '
   check('failed send still shows the new chat id', (await p2.locator('[data-testid=migrated-chat-id]').innerText()).includes('-1009999999999'));
   const p3 = await b.newPage({ viewport: { width: 390, height: 844 } });
   await p3.route('**/api/data**', r => r.fulfill({ json: { data: r.request().url().includes('view=settings') ? { enabled: true } : [] } }));
+  await p3.route('**/api/auth**', r => r.fulfill({ json: { data: { email: 'admin@example.com' } } }));
   await p3.route('**/api/notify**', r => r.request().method() === 'GET'
     ? r.fulfill({ json: { bot: { username: 'kongrha_lab_bot', name: 'Lab Bot' }, configuredChatId: '-1009876543210', chats: [{ id: '-1009876543210', title: 'Lab Risk', type: 'supergroup' }, { id: '-4291546267', title: 'Lab old', type: 'group' }] } })
     : r.fulfill({ status: 500, json: { error: 'Bad Request: chat not found' } }));

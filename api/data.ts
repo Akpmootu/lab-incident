@@ -1,5 +1,5 @@
 import { GoogleAuth } from 'google-auth-library';
-import { randomUUID } from 'node:crypto';
+import crypto, { randomUUID } from 'node:crypto';
 
 export const INCIDENT_HEADERS = ['id', 'incident_date', 'risk_type', 'process_type', 'risk_items', 'other_risk_item', 'incident_details', 'initial_response', 'impact_level', 'group_type', 'guideline', 'created_at', 'causing_department', 'responsible_person', 'resolution_status', 'assigned_at', 'in_progress_at', 'resolved_at', 'verified_at', 'target_resolution_date', 'verified_by', 'verified_role', 'status_reason', 'resolution_note', 'verification_note', 'likelihood', 'consequence', 'risk_score', 'risk_level', 'event_id', 'entry_no'] as const;
 const HISTORY_HEADERS = ['id', 'incident_id', 'edited_at', 'edited_by', 'changes'] as const;
@@ -222,10 +222,41 @@ export function prepareNewIncidents(body: Row, nowIso: string): Row[] {
   });
 }
 
+// --- admin session: keep this block identical in api/auth.ts, api/data.ts and api/notify.ts ---
+const MAX_AGE_S = 12 * 3600;
+
+export function adminEmails(): string[] {
+  return String(process.env.ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean);
+}
+
+function sessionSign(body: string): string {
+  const secret = process.env.ADMIN_SESSION_SECRET || process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
+  if (!secret) throw new Error('Admin session secret is not configured');
+  const key = crypto.createHash('sha256').update(`lab-admin-session\n${secret}`).digest();
+  return crypto.createHmac('sha256', key).update(body).digest('base64url');
+}
+
+/** The admin email of a valid, unexpired `lab_admin` cookie whose email is still in ADMIN_EMAILS; otherwise null. */
+export function readSession(cookieHeader: string | undefined, now = Date.now()): string | null {
+  const token = String(cookieHeader || '').split(';').map((part) => part.trim()).find((part) => part.startsWith('lab_admin='))?.slice('lab_admin='.length);
+  const [body, sig] = String(token || '').split('.');
+  if (!body || !sig) return null;
+  let expected: Buffer;
+  try { expected = Buffer.from(sessionSign(body)); } catch { return null; }
+  const given = Buffer.from(sig);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  try {
+    const { e, x } = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    return typeof e === 'string' && Number(x) > now && adminEmails().includes(e) ? e : null;
+  } catch { return null; }
+}
+// --- end admin session ---
+
 export default async function handler(req: any, res: any) {
   try {
     if (req.query?.view === 'settings') {
       if (req.method === 'GET') return res.status(200).json({ data: await getSettings() });
+      if ((req.method === 'PUT' || req.method === 'PATCH') && !readSession(req.headers?.cookie)) return res.status(401).json({ error: 'ต้องเข้าสู่ระบบผู้ดูแลก่อน' });
       if (req.method === 'PUT' || req.method === 'PATCH') return res.status(200).json({ data: await saveSettings(req.body || {}) });
     }
     if (req.method === 'GET') {

@@ -17,14 +17,13 @@ export async function eventReportsZip(rows: IncidentRecord[], all: IncidentRecor
   host.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff;';
   document.body.appendChild(host);
   const root = createRoot(host);
-  const printedAt = new Date().toISOString();
   const used = new Set<string>();
   try {
     for (const [index, id] of ids.entries()) {
       const report = eventReport(all, id);
       if (!report) continue;
       const qr = await qrDataUrl(incidentUrl(report.header.id));
-      flushSync(() => root.render(<EventReportSheet report={report} qrDataUrl={qr} printedAt={printedAt} />));
+      flushSync(() => root.render(<EventReportSheet report={report} qrDataUrl={qr} />));
       const content = host.querySelector<HTMLElement>('.report-content')!;
       let name = reportFileName(report);
       for (let n = 2; used.has(name); n += 1) name = reportFileName(report).replace(/\.pdf$/, `_${n}.pdf`);

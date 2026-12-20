@@ -4,7 +4,7 @@
 cd "$(dirname "$0")"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8   # Thai download file names need a UTF-8 locale
 status=0
-for t in form fixes detail fab matrix-item dup branding impact-tip report report-long print-all; do
+for t in form fixes detail fab matrix-item dup branding impact-tip report report-long print-all admin; do
   out=$(node "$t.cjs" 2>&1); code=$?
   echo "== $t: $(echo "$out" | grep -E 'RESULT' | tail -1)"
   echo "$out" | grep -E '^FAIL' || true
