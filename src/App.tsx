@@ -5,6 +5,7 @@ import Layout from './components/Layout';
 import { PageSkeleton } from './components/Skeleton';
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const IncidentForm = lazy(() => import('./pages/IncidentForm'));
+const IncidentReport = lazy(() => import('./pages/IncidentReport'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const ChartDashboard = lazy(() => import('./pages/ChartDashboard'));
 const DataTable = lazy(() => import('./pages/DataTable'));
@@ -83,6 +84,7 @@ export default function App() {
               <Route path="/offline-drafts" element={<OfflineDrafts />} />
               <Route path="/system-status" element={<SystemStatus />} />
               <Route path="/incident/:id" element={<IncidentDetail />} />
+              <Route path="/incident/:id/report" element={<IncidentReport />} />
             </Routes>
           </Suspense>
         </Layout>

@@ -116,3 +116,22 @@ html, body, #root { max-width: 100%; overflow-x: hidden; }
 }
 .impact-tooltip { animation: impact-tooltip-in 160ms ease-out; }
 @keyframes impact-tooltip-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Printable incident report (/incident/:id/report) */
+.report-info th, .report-info td { border: 1px solid #1e293b; padding: 4px 8px; text-align: left; vertical-align: top; }
+.report-info th { width: 22%; background: #f1f5f9; font-weight: 700; }
+.report-grid th, .report-grid td { border: 1px solid #334155; padding: 3px 6px; vertical-align: top; }
+.report-grid th { background: #f1f5f9; font-weight: 700; text-align: center; }
+.report-degree, .report-info th, .report-grid th, .report-section h2 { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm 12mm 16mm;
+    @bottom-left { content: "กลุ่มงานเทคนิคการแพทย์ โรงพยาบาลกงหรา · Lab Incident"; font-size: 8pt; color: #475569; }
+    @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font-size: 8pt; color: #475569; }
+  }
+  html, body, #root { overflow: visible !important; background: #fff !important; }
+  .report-page { background: #fff !important; padding: 0 !important; min-height: 0 !important; }
+  .report-sheet { zoom: 1 !important; width: auto !important; margin: 0 !important; max-width: none !important; padding: 0 !important; box-shadow: none !important; }
+  .report-section, .report-grid tr, .report-signatures { break-inside: avoid; }
+}

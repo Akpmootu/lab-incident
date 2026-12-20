@@ -28,7 +28,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const formProgressState = useFormProgress();
   const reportProgress = location.pathname === '/report' ? formProgressState : null;
   const navigate = useNavigate();
-  const deployVersion = '2.10.0';
+  const deployVersion = '2.11.0';
   const deployRef = import.meta.env.VITE_DEPLOY_REF || 'local';
   const activeItem = allItems.find(item => item.path.split('?')[0] === location.pathname) ?? { label: location.pathname === '/' ? 'ภาพรวม' : 'Workspace', icon: 'fa-solid fa-grid-2' };
   const filteredItems = useMemo(() => allItems.filter(item => `${item.label} ${item.description}`.toLowerCase().includes(query.toLowerCase())).slice(0, 6), [query]);
@@ -59,6 +59,9 @@ export default function Layout({ children }: { children: ReactNode }) {
       {isActive && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-maroon-600" />}<span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm transition-colors', isActive ? 'bg-maroon-600 text-white shadow-sm shadow-maroon-600/20' : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200')}><i className={item.icon} /></span><span className={cn('truncate', collapsed && !mobile && 'hidden')}>{item.label}</span>{item.label === 'Offline Drafts' && !collapsed && !mobile && draftCount > 0 && <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700">{draftCount}</span>}{collapsed && !mobile && <span className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">{item.label}</span>}
     </Link>; })}</div>)}
   </nav>;
+
+  // The printable report is a bare A4 page: no menu, header or floating buttons.
+  if (/^\/incident\/[^/]+\/report$/.test(location.pathname)) return <>{children}</>;
 
   return <div className="min-h-screen bg-canvas text-ink">
     <aside className={cn('fixed inset-y-0 left-0 z-40 hidden border-r border-slate-200/80 bg-white/95 backdrop-blur-xl transition-[width] duration-200 md:flex md:flex-col', collapsed ? 'w-[84px]' : 'w-[280px]')}>
