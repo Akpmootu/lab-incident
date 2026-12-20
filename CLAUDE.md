@@ -62,6 +62,15 @@ How work is run here (superpowers plugin):
   toggles in the Settings sheet. On Vercel both need the `CRON_SECRET` env var (Vercel Cron sends it as a bearer
   token); without it they refuse every call.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
+- Printed report (`/incident/:id/report`, `EventReportSheet`): A4, font TH SarabunIT๙ from `public/fonts/` (it draws
+  digits as Thai digits by itself), logo `public/krh-logo.png`, QR → `/incident/:id`. Export PDF and the table's
+  "พิมพ์รายงานทั้งหมด" (one PDF per event in a zip) rasterise `.report-content` with html2canvas-pro and only end a
+  page between `data-block` elements (`pageBreaks`). e2e needs a UTF-8 locale for Thai download names (set in run-all.sh).
+- Admin (`/admin`, `/admin/audit|notifications|system-status`, old paths redirect): Google Sign-In → `api/auth.ts`
+  sets an HMAC-signed HttpOnly `lab_admin` cookie (12 h). Env: `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_EMAILS` (keep emails out of
+  this public repo). Optional `ADMIN_PASSWORD` = temporary password login (signs in as the first ADMIN_EMAILS entry); the
+  card shows whichever of the two is set up. The `// --- admin session` block is identical in auth/data/notify (unit test checks); settings PUT
+  and `notify?view=chats` require it. e2e blocks service workers so the GIS script mock applies.
 - Settings booleans come back from Sheets as "TRUE"/"FALSE": always parse with `parseSettings` (case-insensitive).
 
 ## Known open items

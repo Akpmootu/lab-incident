@@ -1,6 +1,7 @@
 import { RISK_DEGREES, type RiskDegree } from "../../lib/riskMatrix";
 import { entryScore, type EventHeader, type RiskEntry } from "../../lib/riskEntries";
 import { riskTypeBadge } from "./riskTypeTheme";
+import ReviewMatrix from "./ReviewMatrix";
 
 interface Props {
   header: EventHeader;
@@ -46,6 +47,8 @@ export default function ReviewSummary({ header, entries, saving, onBack, onConfi
           </div>
         </section>
       </div>
+
+      <ReviewMatrix entries={entries} />
 
       <section className="space-y-3">
         <p className="text-sm font-bold text-slate-800">รายการความเสี่ยง {entries.length} รายการ</p>

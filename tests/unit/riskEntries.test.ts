@@ -110,3 +110,49 @@ test('normalizeDraft moves details from an older draft entry up to the event', (
   assert.ok(result.entries.every((e: any) => !('incident_details' in e)));
   assert.equal(normalizeDraft({ ...header }, [emptyEntry()]).header.incident_details, 'รายละเอียดเหตุการณ์');
 });
+
+test('RISK_ITEMS follows the risk profile of fiscal year 2570 (Word file)', async () => {
+  const { RISK_ITEMS } = await import('../../src/lib/riskEntries.ts');
+  assert.equal(RISK_ITEMS['Pre-analytical'].length, 13);
+  assert.equal(RISK_ITEMS.Analytical.length, 7);
+  assert.equal(RISK_ITEMS['Post-analytical'].length, 8);
+  assert.equal(RISK_ITEMS['Non-clinic'].length, 12);
+  assert.deepEqual(RISK_ITEMS['Pre-analytical'].slice(-3), ['เจาะเลือดผิดคน/สลับคน', 'ติดบาร์โค้ดสลับTube', 'ผู้ป่วยโดนเจาะเลือดเกิน 3 ครั้ง']);
+  assert.equal(RISK_ITEMS.Analytical[6], 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง');
+  assert.equal(RISK_ITEMS['Post-analytical'][7], 'ไม่ได้รายงานค่าวิกฤตในระบบ/ไม่ได้โทรแจ้งค่าวิกฤต');
+  assert.deepEqual(RISK_ITEMS['Non-clinic'].slice(-2), ['ไม่เบิกหรือจ่ายของตามระยะเวลาที่กำหนด', 'จ่ายของไม่ครบตามรายการเบิก']);
+});
+
+test('currentItemName maps a renamed item to its 2570 name and leaves others alone', async () => {
+  const { currentItemName } = await import('../../src/lib/riskEntries.ts');
+  assert.equal(currentItemName('การเกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/มีอาการข้างเคียงหลังการให้เลือด'), 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง');
+  assert.equal(currentItemName('สิ่งส่งตรวจ Hemolysis'), 'สิ่งส่งตรวจ Hemolysis');
+});
+
+test('impactGuide explains every impact level as in the severity table', async () => {
+  const { IMPACT_LEVELS, impactGuide } = await import('../../src/lib/riskEntries.ts');
+  for (const type of ['Clinic', 'Non-clinic'] as const) for (const level of IMPACT_LEVELS[type]) {
+    const g = impactGuide(level, type);
+    assert.ok(g && g.meaning && g.group.name && g.group.report.length > 0, `${type} ${level}`);
+  }
+  assert.equal(impactGuide('B', 'Clinic')!.group.name, 'Near miss');
+  assert.equal(impactGuide('D', 'Clinic')!.group.name, 'Low Risk');
+  assert.equal(impactGuide('F', 'Clinic')!.group.name, 'Moderate Risk');
+  assert.equal(impactGuide('I', 'Clinic')!.group.name, 'High Risk');
+  assert.equal(impactGuide('0', 'Non-clinic')!.group.name, 'Near miss');
+  assert.equal(impactGuide('3', 'Non-clinic')!.group.name, 'Moderate Risk');
+  assert.equal(impactGuide('4', 'Non-clinic')!.group.name, 'High Risk');
+  assert.ok(impactGuide('E', 'Clinic')!.group.report.some((line) => line.includes('ภายใน 3 วัน')));
+  assert.ok(impactGuide('G', 'Clinic')!.group.report.some((line) => line.includes('ภายใน 24 ชั่วโมง')));
+  assert.ok(impactGuide('2', 'Non-clinic')!.meaning.includes('5,000'));
+  assert.equal(impactGuide('Z', 'Clinic'), null);
+});
+
+test('matrixPlacements puts each scored entry number on its L × C cell', async () => {
+  const { matrixPlacements, emptyEntry } = await import('../../src/lib/riskEntries.ts');
+  const e = (impact_level: string, likelihood: string) => ({ ...emptyEntry(), impact_level, likelihood });
+  const cells = matrixPlacements([e('E', '3'), e('2', '2'), e('F', '3'), e('', '')]);
+  assert.deepEqual(cells.get('3-4'), [1, 3]);
+  assert.deepEqual(cells.get('2-3'), [2]);
+  assert.equal(cells.size, 2);
+});

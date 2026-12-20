@@ -1,0 +1,38 @@
+// Hovering or focusing an impact level shows its meaning, group and reporting steps.
+const BASE = process.env.BASE_URL || 'http://localhost:4173';
+const SHOTS = process.env.SHOT_DIR || require('os').tmpdir();
+const { chromium } = require('playwright');
+const W = Number(process.env.W || 1300);
+const fails = [];
+const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) fails.push(name); };
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: W, height: 1000 } });
+  p.on('pageerror', e => { console.log('pageerror', e.message); fails.push('pageerror'); });
+  await p.route('**/api/**', r => r.fulfill({ json: { data: [] } }));
+  await p.goto(BASE + '/report'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(1000);
+  const card = p.locator('[data-testid=entry-card]').nth(0);
+  await card.locator('[data-testid=item-search]').fill('QC');
+  await card.locator('[role=radio]:has-text("QC ไม่ผ่านเกณฑ์")').click();
+  const tip = card.locator('[data-testid=impact-tooltip]');
+  check('no tooltip before hover', await tip.count() === 0);
+  await card.locator('[data-testid=impact-E]').hover(); await p.waitForTimeout(250);
+  const text = await tip.innerText();
+  check('E tooltip: meaning, group, 3-day report', text.includes('รักษาเพิ่มขึ้น') && text.includes('Moderate Risk') && text.includes('ภายใน 3 วัน') && text.includes('RCA'));
+  check('button points to tooltip', (await card.locator('[data-testid=impact-E]').getAttribute('aria-describedby')) === await tip.getAttribute('id'));
+  const box = await tip.boundingBox(); const cardBox = await card.boundingBox();
+  check('tooltip stays inside the card', box.x >= cardBox.x - 1 && box.x + box.width <= cardBox.x + cardBox.width + 1);
+  await p.screenshot({ path: SHOTS + `/impact-tip-${W}.png`, clip: { x: cardBox.x, y: Math.max(0, box.y - 20), width: cardBox.width, height: box.height + 260 } });
+  await card.locator('[data-testid=impact-I]').hover(); await p.waitForTimeout(250);
+  check('I tooltip: High Risk, 24 h', (await tip.innerText()).includes('High Risk') && (await tip.innerText()).includes('24 ชั่วโมง'));
+  const ib = await tip.boundingBox();
+  check('I tooltip inside the card (right edge)', ib.x + ib.width <= cardBox.x + cardBox.width + 1);
+  await p.mouse.move(0, 0); await p.waitForTimeout(200);
+  check('tooltip hides on leave', await tip.count() === 0);
+  await card.locator('[data-testid=impact-A]').focus(); await p.waitForTimeout(250);
+  check('keyboard focus shows A tooltip (Near miss)', (await tip.innerText()).includes('Near miss'));
+  await card.locator('[data-testid=impact-A]').click();
+  check('click still selects the level', (await card.locator('[data-testid=impact-A]').getAttribute('aria-pressed')) === 'true');
+  await b.close();
+  console.log('RESULT ' + (fails.length ? 'FAIL ' + fails.join('; ') : 'PASS'));
+  process.exit(fails.length ? 1 : 0);
+})();
