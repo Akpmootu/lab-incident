@@ -58,6 +58,10 @@ How work is run here (superpowers plugin):
 - Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
   toggles in the Settings sheet.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
+- Printed report (`/incident/:id/report`, `EventReportSheet`): A4, font TH SarabunIT๙ from `public/fonts/` (it draws
+  digits as Thai digits by itself), logo `public/krh-logo.png`, QR → `/incident/:id`. Export PDF and the table's
+  "พิมพ์รายงานทั้งหมด" (one PDF per event in a zip) rasterise `.report-content` with html2canvas-pro and only end a
+  page between `data-block` elements (`pageBreaks`). e2e needs a UTF-8 locale for Thai download names (set in run-all.sh).
 - Settings booleans come back from Sheets as "TRUE"/"FALSE": always parse with `parseSettings` (case-insensitive).
 
 ## Known open items

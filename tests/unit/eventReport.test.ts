@@ -26,3 +26,28 @@ test('eventReport: a row without event_id is its own event; unknown id is null',
   assert.equal(report.eventId, 'solo');
   assert.equal(eventReport([], 'nope'), null);
 });
+
+test('eventRepresentatives: one id per event (first entry), rows without event_id stand alone, order kept', async () => {
+  const { eventRepresentatives } = await import('../../src/lib/eventReport.ts');
+  const ids = eventRepresentatives([
+    row({ id: 'b', event_id: 'EVT-1', entry_no: 2 }),
+    row({ id: 's', event_id: '' }),
+    row({ id: 'a', event_id: 'EVT-1', entry_no: 1 }),
+    row({ id: 'c', event_id: 'EVT-2', entry_no: 1 }),
+  ]);
+  assert.deepEqual(ids, ['a', 's', 'c']);
+});
+
+test('pageBreaks cuts only at block boundaries and never past a page', async () => {
+  const { pageBreaks } = await import('../../src/lib/eventReport.ts');
+  assert.deepEqual(pageBreaks([300, 600], 600, 1000), [], 'fits on one page');
+  assert.deepEqual(pageBreaks([300, 700, 1200, 1500], 1500, 1000), [700]);
+  assert.deepEqual(pageBreaks([300, 700, 1200, 1900, 2500], 2500, 1000), [700, 1200, 1900]);
+  assert.deepEqual(pageBreaks([1500], 1500, 1000), [1000], 'a block taller than a page is cut at the page edge');
+});
+
+test('reportFileName uses the incident date and a safe event id', async () => {
+  const { reportFileName } = await import('../../src/lib/eventReport.ts');
+  assert.equal(reportFileName({ eventId: 'EVT-20261210-AB12C', header: { incident_date: '2026-12-10' } } as any), 'รายงานอุบัติการณ์_2026-12-10_EVT-20261210-AB12C.pdf');
+  assert.equal(reportFileName({ eventId: 'a/b c', header: { incident_date: '' } } as any), 'รายงานอุบัติการณ์_a-b-c.pdf');
+});
