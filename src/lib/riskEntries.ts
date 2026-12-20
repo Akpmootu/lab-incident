@@ -65,6 +65,43 @@ export function currentItemName(item: string): string {
 
 export const IMPACT_LEVELS = { Clinic: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'], 'Non-clinic': ['0', '1', '2', '3', '4'] };
 
+export interface ImpactGroup { name: 'Near miss' | 'Low Risk' | 'Moderate Risk' | 'High Risk'; emoji: string; report: string[] }
+
+const BASIC_REPORT = ['💻 บันทึกในระบบ Hos-XP'];
+const IMPACT_GROUPS: Record<ImpactGroup['name'], ImpactGroup> = {
+  'Near miss': { name: 'Near miss', emoji: '🟢', report: BASIC_REPORT },
+  'Low Risk': { name: 'Low Risk', emoji: '🟡', report: BASIC_REPORT },
+  'Moderate Risk': { name: 'Moderate Risk', emoji: '🟠', report: [...BASIC_REPORT, '📄 เขียนใบรายงานอุบัติการณ์', '📮 ส่งเลขาฯ RM ภายใน 3 วัน', '🔍 ทำ RCA'] },
+  'High Risk': { name: 'High Risk', emoji: '🔴', report: [...BASIC_REPORT, '📄 เขียนใบรายงานอุบัติการณ์', '⏰ ส่งเลขาฯ RM ภายใน 24 ชั่วโมง', '🔍 ทำ RCA'] },
+};
+
+/** Meaning of each impact level, from the hospital's severity table (Clinic 9 levels, general 5 levels). */
+const IMPACT_GUIDE: Record<RiskType, Record<string, { meaning: string; group: ImpactGroup['name'] }>> = {
+  Clinic: {
+    A: { meaning: 'ยังไม่เกิดอุบัติการณ์ แต่มีโอกาสทำให้เกิดขึ้นได้', group: 'Near miss' },
+    B: { meaning: 'เกิดความคลาดเคลื่อนขึ้น แต่ยังไม่ถึงตัวผู้ป่วย', group: 'Near miss' },
+    C: { meaning: 'ความคลาดเคลื่อนถึงตัวผู้ป่วย แต่ไม่ทำให้เกิดอันตราย', group: 'Low Risk' },
+    D: { meaning: 'ความคลาดเคลื่อนถึงตัวผู้ป่วย ต้องเฝ้าระวังเพื่อให้มั่นใจว่าไม่เกิดอันตราย', group: 'Low Risk' },
+    E: { meaning: 'ผู้ป่วยต้องได้รับการรักษาเพิ่มขึ้น', group: 'Moderate Risk' },
+    F: { meaning: 'ผู้ป่วยต้องนอนรักษาตัวในโรงพยาบาล', group: 'Moderate Risk' },
+    G: { meaning: 'ผู้ป่วยพิการอย่างถาวร', group: 'High Risk' },
+    H: { meaning: 'ผู้ป่วยต้องได้รับการช่วยฟื้นคืนชีพ', group: 'High Risk' },
+    I: { meaning: 'ผู้ป่วยเสียชีวิต', group: 'High Risk' },
+  },
+  'Non-clinic': {
+    '0': { meaning: 'เหตุการณ์ที่อาจก่อกวนหรือสร้างความรำคาญ ยังไม่เกิดความเสียหาย', group: 'Near miss' },
+    '1': { meaning: 'มีผลกระทบ แต่ไม่เสียชื่อเสียงหรือทรัพย์สิน', group: 'Low Risk' },
+    '2': { meaning: 'มีผลกระทบ ไม่เกิดผลเสียต่อชื่อเสียง หรือทรัพย์สินเสียหายมูลค่าไม่เกิน 5,000 บาท', group: 'Moderate Risk' },
+    '3': { meaning: 'มีผลกระทบ และเสียชื่อเสียงหรือทรัพย์สินมูลค่า 5,000 บาทขึ้นไป', group: 'Moderate Risk' },
+    '4': { meaning: 'อาจนำไปสู่การร้องเรียน แจ้งความ หรือฟ้องร้อง / เครื่องมือจำเป็นหรือเครื่องมือช่วยชีวิตที่มีจำนวนจำกัดเสียหาย / ทรัพย์สินเสียหาย 50,000 บาทขึ้นไป', group: 'High Risk' },
+  },
+};
+
+export function impactGuide(level: string, riskType: RiskType): { meaning: string; group: ImpactGroup } | null {
+  const guide = IMPACT_GUIDE[riskType]?.[level];
+  return guide ? { meaning: guide.meaning, group: IMPACT_GROUPS[guide.group] } : null;
+}
+
 export const DEPARTMENTS = ['ER', 'OPD', 'IPD', 'LR', 'PCU', 'NCD', 'ANC', 'ARV', 'IT/งานประกัน', 'LAB', 'X-Ray', 'จ่ายกลาง', 'IC', 'บริหาร', 'แพทย์แผนไทย', 'แพทย์', 'ห้องบัตร', 'ห้องฟัน', 'ห้องยา', 'ห้องยา NCD', 'เวชปฏิบัติ', 'สุขภาพจิต', 'กายภาพ', 'กลุ่มการพยาบาล', 'การเงิน', 'คลังยา', 'ENV'];
 
 export const RESPONSIBLE_PEOPLE = ['วัลดี สังแก้ว', 'พรทิพย์ อินริสพงส์', 'วรัญญา เพิ่มเดช', 'นลิน ฤทธิ์โต', 'อำพล เส็นบัตร'];
@@ -130,6 +167,18 @@ export function entryScore(entry: Pick<RiskEntry, 'impact_level' | 'likelihood'>
   if (!consequence || !likelihood) return null;
   const score = likelihood * consequence;
   return { likelihood, consequence, score, degree: riskDegree(score) };
+}
+
+/** Entry numbers (1-based) on each risk matrix cell, keyed `${likelihood}-${consequence}`; unscored entries are left out. */
+export function matrixPlacements(entries: Pick<RiskEntry, 'impact_level' | 'likelihood'>[]): Map<string, number[]> {
+  const cells = new Map<string, number[]>();
+  entries.forEach((entry, index) => {
+    const score = entryScore(entry);
+    if (!score) return;
+    const key = `${score.likelihood}-${score.consequence}`;
+    cells.set(key, [...(cells.get(key) || []), index + 1]);
+  });
+  return cells;
 }
 
 /** One sheet row per entry; all rows of the event share its header and event_id. */

@@ -66,6 +66,11 @@ const check = (name, ok) => { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (
   check('review shown', await p.locator('[data-testid=review-panel]').count() === 1);
   check('review lists 2 entries', await p.locator('[data-testid=review-entry]').count() === 2);
   check('review shows the event details once', (await p.locator('[data-testid=review-details]').innerText()).includes('QC glucose'));
+  const cellText = async (cell) => (await p.locator(`[data-testid=review-matrix-cell][data-cell="${cell}"]`).innerText()).trim();
+  check('review matrix: 2 cells filled', await p.locator('[data-testid=review-matrix-cell]').count() === 2);
+  check('review matrix: entry 1 on L3 x C4, entry 2 on L2 x C3', (await cellText('3-4')) === '1' && (await cellText('2-3')) === '2');
+  check('review matrix legend lists both entries', await p.locator('[data-testid=review-matrix-legend]').count() === 2);
+  await p.locator('[data-testid=review-matrix]').screenshot({ path: dir + `f-review-matrix-${W}.png` });
   await p.screenshot({ path: dir + 'f-review.png', fullPage: true });
   await p.click('[data-testid=confirm-save]'); await p.waitForTimeout(1500);
   const rows = posted && posted.entries || [];

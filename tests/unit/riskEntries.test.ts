@@ -128,3 +128,31 @@ test('currentItemName maps a renamed item to its 2570 name and leaves others alo
   assert.equal(currentItemName('การเกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/มีอาการข้างเคียงหลังการให้เลือด'), 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง');
   assert.equal(currentItemName('สิ่งส่งตรวจ Hemolysis'), 'สิ่งส่งตรวจ Hemolysis');
 });
+
+test('impactGuide explains every impact level as in the severity table', async () => {
+  const { IMPACT_LEVELS, impactGuide } = await import('../../src/lib/riskEntries.ts');
+  for (const type of ['Clinic', 'Non-clinic'] as const) for (const level of IMPACT_LEVELS[type]) {
+    const g = impactGuide(level, type);
+    assert.ok(g && g.meaning && g.group.name && g.group.report.length > 0, `${type} ${level}`);
+  }
+  assert.equal(impactGuide('B', 'Clinic')!.group.name, 'Near miss');
+  assert.equal(impactGuide('D', 'Clinic')!.group.name, 'Low Risk');
+  assert.equal(impactGuide('F', 'Clinic')!.group.name, 'Moderate Risk');
+  assert.equal(impactGuide('I', 'Clinic')!.group.name, 'High Risk');
+  assert.equal(impactGuide('0', 'Non-clinic')!.group.name, 'Near miss');
+  assert.equal(impactGuide('3', 'Non-clinic')!.group.name, 'Moderate Risk');
+  assert.equal(impactGuide('4', 'Non-clinic')!.group.name, 'High Risk');
+  assert.ok(impactGuide('E', 'Clinic')!.group.report.some((line) => line.includes('ภายใน 3 วัน')));
+  assert.ok(impactGuide('G', 'Clinic')!.group.report.some((line) => line.includes('ภายใน 24 ชั่วโมง')));
+  assert.ok(impactGuide('2', 'Non-clinic')!.meaning.includes('5,000'));
+  assert.equal(impactGuide('Z', 'Clinic'), null);
+});
+
+test('matrixPlacements puts each scored entry number on its L × C cell', async () => {
+  const { matrixPlacements, emptyEntry } = await import('../../src/lib/riskEntries.ts');
+  const e = (impact_level: string, likelihood: string) => ({ ...emptyEntry(), impact_level, likelihood });
+  const cells = matrixPlacements([e('E', '3'), e('2', '2'), e('F', '3'), e('', '')]);
+  assert.deepEqual(cells.get('3-4'), [1, 3]);
+  assert.deepEqual(cells.get('2-3'), [2]);
+  assert.equal(cells.size, 2);
+});

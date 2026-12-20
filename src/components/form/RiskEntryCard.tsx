@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { cn } from "../../lib/utils";
 import { CONSEQUENCE_LEVELS, LIKELIHOOD_LEVELS, RISK_DEGREES, consequenceFromImpact, riskDegree, type RiskDegree } from "../../lib/riskMatrix";
 import { DEPARTMENTS, IMPACT_LEVELS, RISK_ITEMS, riskTypeOfItem, entryErrors, entryScore, impactColor, likelihoodColor, setEntryItem, type RiskEntry, type RiskType } from "../../lib/riskEntries";
+import ImpactTooltip from "./ImpactTooltip";
 import { RISK_TAB_THEME, riskTypeBadge, type RiskTab } from "./riskTypeTheme";
 
 type Tab = RiskTab;
@@ -95,6 +96,15 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
   const [tab, setTab] = useState<Tab>(entry.custom ? "custom" : entry.risk_type === "Non-clinic" ? "Non-clinic" : "Clinic");
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(!entry.item);
+  const [impactTip, setImpactTip] = useState<{ level: string; left: number; bottom: number; width: number } | null>(null);
+  const showImpactTip = (level: string, button: HTMLElement) => {
+    const grid = button.parentElement;
+    if (!grid) return;
+    const width = Math.min(300, grid.clientWidth);
+    const center = button.offsetLeft + button.offsetWidth / 2;
+    const left = Math.max(0, Math.min(center - width / 2, grid.clientWidth - width));
+    setImpactTip({ level, left, bottom: grid.clientHeight - button.offsetTop + 8, width });
+  };
   const missing = entryErrors(entry);
   const show = (field: string) => attempted && missing.includes(field as never);
   const set = (patch: Partial<RiskEntry>) => onChange({ ...entry, ...patch });
@@ -217,14 +227,14 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
         <section data-field="impact_level" data-error={show("impact_level") ? "true" : undefined}>
           <p className="mb-2 text-sm font-bold text-slate-800">ระดับผลกระทบ (Consequence) <span className="text-rose-500">*</span>{entry.risk_type && <span className="ml-2 text-xs font-medium text-slate-400">{entry.risk_type === "Clinic" ? "Clinic: A–I" : "Non-clinic: 0–4"}</span>}</p>
           {!entry.risk_type ? <p className="rounded-xl border border-dashed border-slate-300 px-3 py-3 text-xs text-slate-500"><i className="fa-solid fa-circle-info mr-1.5" />เลือกรายการความเสี่ยงก่อน ระบบจะแสดงระดับผลกระทบที่ตรงกับประเภทให้</p> : (
-            <div className={cn("grid gap-2", entry.risk_type === "Clinic" ? "grid-cols-3 sm:grid-cols-9" : "grid-cols-1 sm:grid-cols-5")}>
+            <div className={cn("relative grid gap-2", entry.risk_type === "Clinic" ? "grid-cols-3 sm:grid-cols-9" : "grid-cols-1 sm:grid-cols-5")}>
               {scale.map((level) => {
                 const c = consequenceFromImpact(level) || 1;
                 const info = CONSEQUENCE_LEVELS[c - 1];
                 const selected = entry.impact_level === level;
                 const color = impactColor(level, entry.risk_type as RiskType);
                 return (
-                  <button key={level} type="button" data-testid={`impact-${level}`} aria-pressed={selected} onClick={() => set({ impact_level: level })} title={`${info.label} (C${c})`} style={{ backgroundColor: selected ? color.active : color.bg, opacity: entry.impact_level && !selected ? 0.55 : 1, textShadow: "0 1px 2px rgba(0,0,0,.25)" }} className={cn("rounded-xl px-2 py-2 text-center text-white transition hover:opacity-100", selected ? "scale-105 shadow-lg ring-4 ring-slate-300" : "hover:scale-[1.03]")}>
+                  <button key={level} type="button" data-testid={`impact-${level}`} aria-pressed={selected} onClick={() => set({ impact_level: level })} onMouseEnter={(event) => showImpactTip(level, event.currentTarget)} onFocus={(event) => showImpactTip(level, event.currentTarget)} onMouseLeave={() => setImpactTip(null)} onBlur={() => setImpactTip(null)} aria-describedby={impactTip?.level === level ? `${entry.key}-impact-tip` : undefined} style={{ backgroundColor: selected ? color.active : color.bg, opacity: entry.impact_level && !selected ? 0.55 : 1, textShadow: "0 1px 2px rgba(0,0,0,.25)" }} className={cn("rounded-xl px-2 py-2 text-center text-white transition hover:opacity-100", selected ? "scale-105 shadow-lg ring-4 ring-slate-300" : "hover:scale-[1.03]")}>
                     <b className="block text-lg leading-none">{level}</b>
                     <span className="mt-1 block text-[10px] font-semibold text-white/90">{info.label}</span>
                     {entry.risk_type === "Non-clinic" && <span className="mt-1 block text-[10px] leading-snug text-white">{info.nonClinicText}</span>}
@@ -232,6 +242,7 @@ export default function RiskEntryCard({ entry, index, open, attempted, canRemove
                   </button>
                 );
               })}
+              {impactTip && <ImpactTooltip id={`${entry.key}-impact-tip`} level={impactTip.level} riskType={entry.risk_type as RiskType} left={impactTip.left} bottom={impactTip.bottom} width={impactTip.width} />}
             </div>
           )}
           <FieldError show={show("impact_level")}>กรุณาเลือกระดับผลกระทบ</FieldError>
