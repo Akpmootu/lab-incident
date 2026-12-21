@@ -61,6 +61,9 @@ How work is run here (superpowers plugin):
 - Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
   toggles in the Settings sheet. On Vercel both need the `CRON_SECRET` env var (Vercel Cron sends it as a bearer
   token); without it they refuse every call.
+  They read `/api/data` through `selfFetchTarget` (the production domain from `VERCEL_PROJECT_PRODUCTION_URL`, plus the
+  `x-vercel-protection-bypass` header when `VERCEL_AUTOMATION_BYPASS_SECRET` exists): the request host can be the
+  deployment URL, which Deployment Protection answers with an HTML page.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
 - Printed report (`/incident/:id/report`, `EventReportSheet`): A4, font TH SarabunIT๙ from `public/fonts/` (it draws
   digits as Thai digits by itself), logo `public/krh-logo.png`, QR → `/incident/:id`. Export PDF and the table's
