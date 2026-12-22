@@ -65,6 +65,7 @@ How work is run here (superpowers plugin):
   digits as Thai digits by itself), logo `public/krh-logo.png`, QR → `/incident/:id`. Export PDF and the table's
   "พิมพ์รายงานทั้งหมด" (one PDF per event in a zip) rasterise `.report-content` with html2canvas-pro and only end a
   page between `data-block` elements (`pageBreaks`). e2e needs a UTF-8 locale for Thai download names (set in run-all.sh).
+  The phone rule `table { min-width: 720px }` is undone for `.report-content`; `report-fit` checks nothing leaves the frame.
 - Admin (`/admin`, `/admin/audit|notifications|system-status`, old paths redirect): Google Sign-In → `api/auth.ts`
   sets an HMAC-signed HttpOnly `lab_admin` cookie (12 h). Env: `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_EMAILS` (keep emails out of
   this public repo). Optional `ADMIN_PASSWORD` = temporary password login (signs in as the first ADMIN_EMAILS entry); the

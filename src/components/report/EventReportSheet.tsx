@@ -69,7 +69,7 @@ export default function EventReportSheet({ report, qrDataUrl }: Props) {
 
       <Section title="๒. รายการความเสี่ยงและการประเมินระดับความเสี่ยง" en="Likelihood × Consequence">
         <table data-testid="report-entries" className="report-grid w-full border-collapse text-[14pt]">
-          <thead><tr data-block><th className="w-[7mm]">ที่</th><th>รายการความเสี่ยง</th><th className="w-[18mm]">ประเภท</th><th className="w-[17mm]">หน่วยงาน</th><th className="w-[15mm] whitespace-nowrap">ผลกระทบ</th><th className="w-[7mm]">L</th><th className="w-[7mm]">C</th><th className="w-[12mm]">คะแนน</th><th className="w-[18mm]">ระดับ</th></tr></thead>
+          <thead><tr data-block><th className="w-[7mm]">ที่</th><th>รายการความเสี่ยง</th><th className="w-[18mm]">ประเภท</th><th className="w-[17mm]">หน่วยงาน</th><th className="w-[17mm]">ผลกระทบ</th><th className="w-[7mm]">L</th><th className="w-[7mm]">C</th><th className="w-[14mm]">คะแนน</th><th className="w-[18mm]">ระดับ</th></tr></thead>
           <tbody>
             {entries.map((entry, index) => {
               const degree = entry.degree ? RISK_DEGREES[entry.degree] : null;
