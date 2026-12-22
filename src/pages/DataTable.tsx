@@ -1,6 +1,18 @@
 import { useState, useEffect, useMemo } from 'react';
 import { fetchIncidents, updateIncident, deleteIncident } from '../lib/dataApi';
-import { compareEventOrder, eventSizes } from '../lib/eventReport';
+import { compareEventOrder, eventColors, eventSizes } from '../lib/eventReport';
+
+/** Colours for events with several risk entries: band, row tint and chip share one hue per event (not red/green, which mean impact). */
+const EVENT_PALETTE = [
+  { band: 'border-l-sky-500', tint: 'bg-sky-50/70 hover:bg-sky-50', chip: 'bg-sky-100 text-sky-800 ring-sky-300', dot: 'bg-sky-500' },
+  { band: 'border-l-violet-500', tint: 'bg-violet-50/70 hover:bg-violet-50', chip: 'bg-violet-100 text-violet-800 ring-violet-300', dot: 'bg-violet-500' },
+  { band: 'border-l-amber-500', tint: 'bg-amber-50/70 hover:bg-amber-50', chip: 'bg-amber-100 text-amber-800 ring-amber-300', dot: 'bg-amber-500' },
+  { band: 'border-l-teal-500', tint: 'bg-teal-50/70 hover:bg-teal-50', chip: 'bg-teal-100 text-teal-800 ring-teal-300', dot: 'bg-teal-500' },
+  { band: 'border-l-fuchsia-500', tint: 'bg-fuchsia-50/70 hover:bg-fuchsia-50', chip: 'bg-fuchsia-100 text-fuchsia-800 ring-fuchsia-300', dot: 'bg-fuchsia-500' },
+  { band: 'border-l-indigo-500', tint: 'bg-indigo-50/70 hover:bg-indigo-50', chip: 'bg-indigo-100 text-indigo-800 ring-indigo-300', dot: 'bg-indigo-500' },
+  { band: 'border-l-orange-500', tint: 'bg-orange-50/70 hover:bg-orange-50', chip: 'bg-orange-100 text-orange-800 ring-orange-300', dot: 'bg-orange-500' },
+  { band: 'border-l-cyan-500', tint: 'bg-cyan-50/70 hover:bg-cyan-50', chip: 'bg-cyan-100 text-cyan-800 ring-cyan-300', dot: 'bg-cyan-500' },
+];
 import { useSearchParams } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '../lib/utils';
@@ -171,6 +183,7 @@ export default function DataTable() {
       return (sortConfig.direction === 'asc' ? comparison : -comparison) || compareEventOrder(a, b);
     });
   }, [filteredData, sortConfig]);
+  const eventColorMap = useMemo(() => eventColors(sortedData, eventSizeMap, EVENT_PALETTE.length), [sortedData, eventSizeMap]);
   const pageCount = Math.max(1, Math.ceil(filteredData.length / pageSize));
   const paginatedData = useMemo(() => sortedData.slice((currentPage - 1) * pageSize, currentPage * pageSize), [sortedData, currentPage]);
   const requestSort = (key: string) => setSortConfig(current => ({ key, direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc' }));
@@ -530,6 +543,7 @@ export default function DataTable() {
             <p className="mt-3 text-xs text-slate-500" data-testid="table-count">กำลังแสดง <b className="text-slate-800">{filteredData.length}</b> รายการความเสี่ยง จาก <b className="text-slate-800">{filteredEvents}</b> เหตุการณ์ · Export จะใช้ข้อมูลตามตัวกรองนี้</p>
           </div>
 
+          {paginatedData.some(inc => eventColorMap.has(inc.id)) && <p data-testid="event-legend" className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500"><span className="inline-flex gap-0.5" aria-hidden="true">{EVENT_PALETTE.slice(0, 4).map(c => <span key={c.dot} className={cn('h-3 w-1.5 rounded-full', c.dot)} />)}</span>แถบสีเดียวกัน = เหตุการณ์เดียวกัน · <b className="text-slate-700">รายการ 1/3</b> = รายการที่ 1 จาก 3 รายการความเสี่ยงของเหตุการณ์นั้น</p>}
           {/* Table */}
           <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200">
             <table className="w-full text-sm text-left">
@@ -556,7 +570,7 @@ export default function DataTable() {
                   </tr>
                 ) : (
                   paginatedData.map((incident) => (
-                    <tr key={incident.id} className="bg-white border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                    <tr key={incident.id} data-event-color={eventColorMap.get(incident.id) ?? ''} className={cn('border-b border-slate-100 transition-colors', eventColorMap.has(incident.id) ? EVENT_PALETTE[eventColorMap.get(incident.id)!].tint : 'bg-white hover:bg-slate-50')}>
                       {editingId === incident.id ? (
                         // Edit Mode Row
                         <td colSpan={7} className="p-4 bg-maroon-50/50">
@@ -728,7 +742,7 @@ export default function DataTable() {
                       ) : (
                         // View Mode Row
                         <>
-                          <td className={cn('px-4 py-3 font-medium text-slate-900', (eventSizeMap.get(incident.id)?.total || 1) > 1 && 'border-l-4 border-l-amber-300')}>
+                          <td className={cn('px-4 py-3 font-medium text-slate-900', eventColorMap.has(incident.id) && cn('border-l-[6px]', EVENT_PALETTE[eventColorMap.get(incident.id)!].band))}>
                             {formatDateTH(incident.incident_date)}
                           </td>
                           <td className="px-4 py-3">
@@ -744,7 +758,8 @@ export default function DataTable() {
                             {(() => {
                               const size = eventSizeMap.get(incident.id);
                               if (!size || size.total < 2) return null;
-                              return <span data-testid="event-size" className="ml-9 mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-inset ring-amber-200" title={`เหตุการณ์นี้มี ${size.total} รายการความเสี่ยง:\n${size.items.map((item, i) => `${i + 1}. ${item}`).join('\n')}`}><i className="fa-solid fa-layer-group text-[10px]" aria-hidden="true" />รายการที่ {size.no} จาก {size.total} ในเหตุการณ์นี้</span>;
+                              const color = EVENT_PALETTE[eventColorMap.get(incident.id) ?? 0];
+                              return <span data-testid="event-size" className={cn('ml-9 mt-1 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset', color.chip)} title={`รายการที่ ${size.no} จาก ${size.total} ในเหตุการณ์นี้:\n${size.items.map((item, i) => `${i + 1}. ${item}`).join('\n')}`} aria-label={`รายการที่ ${size.no} จาก ${size.total} ในเหตุการณ์นี้`}><i className="fa-solid fa-layer-group text-[10px]" aria-hidden="true" />รายการ {size.no}/{size.total}</span>;
                             })()}
                           </td>
                           <td className="px-4 py-3">

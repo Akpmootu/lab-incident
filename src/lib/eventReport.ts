@@ -57,6 +57,22 @@ export function eventSizes(incidents: IncidentRecord[]): Map<string, EventSize> 
   return sizes;
 }
 
+/**
+ * A colour slot (0 … paletteSize-1) for each row of an event with more than one entry, given in the order the
+ * rows are shown: events take the next slot as they first appear, so neighbouring events always differ.
+ */
+export function eventColors(shown: IncidentRecord[], sizes: Map<string, EventSize>, paletteSize: number): Map<string, number> {
+  const slots = new Map<string, number>();
+  const colors = new Map<string, number>();
+  for (const item of shown) {
+    if ((sizes.get(item.id)?.total || 1) < 2) continue;
+    const key = eventKey(item);
+    if (!slots.has(key)) slots.set(key, slots.size % paletteSize);
+    colors.set(item.id, slots.get(key)!);
+  }
+  return colors;
+}
+
 /** Tie-break for table sorting: rows of one event side by side, in entry order. */
 export function compareEventOrder(a: IncidentRecord, b: IncidentRecord): number {
   return eventKey(a).localeCompare(eventKey(b)) || Number(a.entry_no || 0) - Number(b.entry_no || 0);
