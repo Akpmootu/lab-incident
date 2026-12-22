@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { createIncident } from '../lib/dataApi';
+import { createIncident, fetchNotificationSettings } from '../lib/dataApi';
+import { draftAfterFlush, flushPendingSave, postTelegram } from '../lib/pendingSave';
 
 const DRAFT_KEY = 'lab-incident-form-draft';
 const PENDING_KEY = 'lab-incident-pending-submit';
@@ -29,7 +30,7 @@ export default function OfflineDrafts() {
     if (!queued?.data) { setMessage('ยังไม่มีรายการที่รอซิงก์'); return; }
     if (!navigator.onLine) { setOnline(false); setSyncState('offline'); setMessage('ยังออฟไลน์อยู่ ระบบจะซิงก์เมื่อกลับมาออนไลน์'); return; }
     setSyncState('syncing'); setMessage('');
-    try { await createIncident(queued.data); const stamp = new Date().toISOString(); localStorage.removeItem(PENDING_KEY); localStorage.removeItem(DRAFT_KEY); localStorage.setItem(SYNCED_KEY, stamp); setLastSynced(stamp); setSyncState('synced'); setMessage('ซิงก์ข้อมูลเข้า Google Sheets สำเร็จแล้ว'); refresh(); } catch { setSyncState('error'); setMessage('ซิงก์ไม่สำเร็จ ข้อมูลยังอยู่ในเครื่องนี้ กรุณาลองใหม่'); refresh(); }
+    try { const { notification } = await flushPendingSave(queued, { save: createIncident, settings: fetchNotificationSettings, notify: postTelegram }); const stamp = new Date().toISOString(); localStorage.removeItem(PENDING_KEY); const keepDraft = draftAfterFlush(JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'), queued.data) === 'keep'; if (!keepDraft) localStorage.removeItem(DRAFT_KEY); localStorage.setItem(SYNCED_KEY, stamp); setLastSynced(stamp); setSyncState('synced'); setMessage(`ซิงก์ข้อมูลเข้า Google Sheets สำเร็จแล้ว${notification === 'sent' ? ' และแจ้ง Telegram แล้ว' : notification === 'error' ? ' (ส่งแจ้ง Telegram ไม่สำเร็จ)' : ''}${keepDraft ? ' แบบร่างที่แก้ต่อไว้ยังอยู่ในเครื่อง' : ''}`); refresh(); } catch { setSyncState('error'); setMessage('ซิงก์ไม่สำเร็จ ข้อมูลยังอยู่ในเครื่องนี้ กรุณาลองใหม่'); refresh(); }
   };
   const clear = (key: string) => { if (window.confirm('ต้องการลบข้อมูลนี้จากอุปกรณ์นี้หรือไม่? การลบไม่สามารถย้อนกลับได้')) { localStorage.removeItem(key); refresh(); setMessage('ลบข้อมูลออกจากอุปกรณ์นี้แล้ว'); } };
   const total = (draft ? 1 : 0) + (pending ? 1 : 0);

@@ -52,14 +52,21 @@ How work is run here (superpowers plugin):
 - Saving is idempotent by `event_id#entry_no`: the form keeps the event id in its draft
   (`lab-incident-form-draft`, `version: 2`), `save()` is guarded against double clicks, and the API
   skips/clears rows whose `event_id#entry_no` already exists. Keep all three when touching the save path.
-- Offline saves queue in `lab-incident-pending-submit` and flush on load/online.
+- Offline saves queue in `lab-incident-pending-submit` (with their Telegram alert) and flush on load/online
+  (`src/lib/pendingSave.ts`). The draft is cleared after a flush only when it is the record that was sent, unchanged.
+- A retry whose `event_id#entry_no` already exists with other values is not overwritten; the API returns
+  `changed: [entry_no]` and the form warns the user.
 - Telegram sends go through `postTelegram` (an identical copy in each api file that sends): if the group
   became a supergroup it resends to `migrate_to_chat_id` and returns it; the settings page shows the new id.
   `GET /api/notify?view=chats` (getMe + getUpdates) powers the settings page's "ค้นหา Chat ID" lookup.
 - Logo: `public/icon.svg` (microscope + risk warning); PNGs `icon-180/192/512`, `icon-maskable-512` are
   rendered from it with Playwright. Bump the cache name in `public/sw.js` when shell files change.
 - Vercel Crons (UTC): daily `0 1 * * *`, weekly `0 1 * * 1` = 08:00 Bangkok; both respect the
-  toggles in the Settings sheet.
+  toggles in the Settings sheet. On Vercel both need the `CRON_SECRET` env var (Vercel Cron sends it as a bearer
+  token); without it they refuse every call.
+  They read `/api/data` through `selfFetchTarget` (the production domain from `VERCEL_PROJECT_PRODUCTION_URL`, plus the
+  `x-vercel-protection-bypass` header when `VERCEL_AUTOMATION_BYPASS_SECRET` exists): the request host can be the
+  deployment URL, which Deployment Protection answers with an HTML page.
 - The owner sorts the Google Sheet, so sheet row numbers change; find rows by `id` / `event_id`.
 - Printed report (`/incident/:id/report`, `EventReportSheet`): A4, font TH SarabunIT๙ from `public/fonts/` (it draws
   digits as Thai digits by itself), logo `public/krh-logo.png`, QR → `/incident/:id`. Export PDF and the table's
@@ -77,4 +84,3 @@ How work is run here (superpowers plugin):
 - Telegram messages over 4096 chars (≈18+ entries in one event) are not split.
 - a11y polish: focus on the first error, aria-pressed on likelihood buttons, tabpanel roles.
 - Rows from v2.6.4 with several items in one row show as "A, B" on the matrix.
-- Saves flushed after reconnecting send no Telegram message.

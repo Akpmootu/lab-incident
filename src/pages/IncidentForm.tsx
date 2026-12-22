@@ -6,6 +6,7 @@ import { cn } from "../lib/utils";
 import { RISK_DEGREES } from "../lib/riskMatrix";
 import { PROCESS_TYPES, RESPONSIBLE_PEOPLE, RISK_ITEMS, buildRows, emptyEntry, entryErrors, entryScore, eventMessage, formProgress, headerErrors, normalizeDraft, type EventHeader, type RiskEntry } from "../lib/riskEntries";
 import { setFormProgress } from "../lib/formProgressStore";
+import { draftAfterFlush, flushPendingSave, postTelegram, shouldNotify } from "../lib/pendingSave";
 import RiskEntryCard from "../components/form/RiskEntryCard";
 import ReviewSummary from "../components/form/ReviewSummary";
 
@@ -64,14 +65,14 @@ export default function IncidentForm() {
   const [mode, setMode] = useState<"edit" | "review" | "saved">("edit");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [saved, setSaved] = useState<{ eventId: string; count: number; notification: "sent" | "skipped" | "error" } | null>(null);
+  const [saved, setSaved] = useState<{ eventId: string; count: number; notification: "sent" | "skipped" | "error"; changed: number[] } | null>(null);
   const [popularity, setPopularity] = useState<Record<string, number>>({});
   const [personCounts, setPersonCounts] = useState<Record<string, number>>({});
   const [deptCounts, setDeptCounts] = useState<Record<string, number>>({});
   const [customItems, setCustomItems] = useState<string[]>([]);
   const [isOffline, setIsOffline] = useState(() => !navigator.onLine);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
-  const [flushed, setFlushed] = useState(false);
+  const [flushed, setFlushed] = useState<false | "reset" | "kept">(false); // "kept": the draft holds a newer event or later edits
   const hydrated = useRef(false);
   // One id per filled-in form, kept in the draft: retries, double clicks and a second tab on the same draft all send the same event.
   const eventIdRef = useRef<string | null>(initial?.eventId ?? null);
@@ -99,12 +100,15 @@ export default function IncidentForm() {
       try {
         const pending = JSON.parse(localStorage.getItem(PENDING_KEY) || "null");
         if (!pending?.data) return;
-        await createIncident(pending.data); // body is { entries } or an old single incident; the API takes both
+        // body is { entries } or an old single incident; the API takes both. The Telegram alert queued with it goes out now.
+        await flushPendingSave(pending, { save: createIncident, settings: fetchNotificationSettings, notify: postTelegram });
         localStorage.removeItem(PENDING_KEY);
+        const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+        if (draftAfterFlush(draft, pending.data) === "keep") { setFlushed("kept"); return; } // a newer event or edits made after queuing stay in the form
         localStorage.removeItem(DRAFT_KEY); // the draft is the record that was just sent
         const fresh = emptyEntry();
         setHeader(emptyHeader()); setEntries([fresh]); setOpenKey(fresh.key); setMode("edit"); setSaveError(""); eventIdRef.current = null;
-        setFlushed(true);
+        setFlushed("reset");
       } catch { /* keep it queued until the next online event */ }
     };
     window.addEventListener("online", flushPending);
@@ -184,25 +188,21 @@ export default function IncidentForm() {
     const eventId = eventIdRef.current;
     const rows = buildRows(header, entries, eventId);
     try {
-      await createIncidentEvent(rows);
+      const result = await createIncidentEvent(rows);
       localStorage.removeItem(DRAFT_KEY);
       localStorage.removeItem(PENDING_KEY);
       eventIdRef.current = null;
       let notification: "sent" | "skipped" | "error" = "skipped";
       try {
         const settings = await fetchNotificationSettings().catch(() => ({ enabled: true, notifyNearMiss: true, notifyMiss: true }));
-        const allowed = settings.enabled && ((header.group_type === "Near Miss" && settings.notifyNearMiss) || (header.group_type === "Miss" && settings.notifyMiss));
-        if (allowed) {
-          const response = await fetch("/api/notify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: eventMessage(header, entries) }) });
-          notification = response.ok ? "sent" : "error";
-        }
+        if (shouldNotify(settings, header.group_type)) notification = (await postTelegram(eventMessage(header, entries))) ? "sent" : "error";
       } catch { notification = "error"; }
-      setSaved({ eventId, count: rows.length, notification });
+      setSaved({ eventId, count: rows.length, notification, changed: result.changed });
       setMode("saved");
       topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       refreshPopularity();
     } catch (error: any) {
-      localStorage.setItem(PENDING_KEY, JSON.stringify({ data: { entries: rows }, queuedAt: new Date().toISOString(), status: isOffline ? "pending" : "error" }));
+      localStorage.setItem(PENDING_KEY, JSON.stringify({ data: { entries: rows }, queuedAt: new Date().toISOString(), status: isOffline ? "pending" : "error", notify: { group_type: header.group_type, message: eventMessage(header, entries) } }));
       setSaveError(isOffline ? "ออฟไลน์อยู่ ระบบเก็บข้อมูลไว้ในเครื่องและจะส่งให้อัตโนมัติเมื่อกลับมาออนไลน์" : `บันทึกไม่สำเร็จ: ${error?.message || "ไม่ทราบสาเหตุ"} (เก็บสำเนาไว้ในเครื่องแล้ว กดยืนยันอีกครั้งเพื่อลองใหม่)`);
     } finally { savingRef.current = false; setSaving(false); }
   };
@@ -231,7 +231,7 @@ export default function IncidentForm() {
         </div>
       </div>
 
-      {flushed && <div data-testid="flushed-notice" role="status" className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"><span><i className="fa-solid fa-cloud-arrow-up mr-2" />ส่งรายการที่ค้างไว้ในเครื่องเข้าระบบเรียบร้อยแล้ว ฟอร์มนี้พร้อมสำหรับเหตุการณ์ใหม่</span><button type="button" onClick={() => setFlushed(false)} className="text-emerald-700" aria-label="ปิดข้อความ"><i className="fa-solid fa-xmark" /></button></div>}
+      {flushed && <div data-testid="flushed-notice" role="status" className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"><span><i className="fa-solid fa-cloud-arrow-up mr-2" />{flushed === "kept" ? "ส่งรายการที่ค้างไว้ในเครื่องเข้าระบบเรียบร้อยแล้ว ข้อมูลที่กรอกอยู่ในฟอร์มยังเก็บไว้ตามเดิม" : "ส่งรายการที่ค้างไว้ในเครื่องเข้าระบบเรียบร้อยแล้ว ฟอร์มนี้พร้อมสำหรับเหตุการณ์ใหม่"}</span><button type="button" onClick={() => setFlushed(false)} className="text-emerald-700" aria-label="ปิดข้อความ"><i className="fa-solid fa-xmark" /></button></div>}
       {saveError && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800"><i className="fa-solid fa-circle-exclamation mt-0.5" />{saveError}</div>}
 
       <AnimatePresence mode="wait">
@@ -242,6 +242,7 @@ export default function IncidentForm() {
             <p className="mt-1 text-sm text-slate-500">บันทึก {saved.count} รายการความเสี่ยงลง Google Sheets แล้ว</p>
             <p className="mt-3 inline-flex items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5 font-mono text-sm font-bold text-slate-700 ring-1 ring-slate-200">{saved.eventId}<button type="button" onClick={() => navigator.clipboard?.writeText(saved.eventId)} className="text-xs text-maroon-700 hover:underline" title="คัดลอกรหัสเหตุการณ์"><i className="fa-regular fa-copy" /></button></p>
             <p className="mt-3 text-xs text-slate-500"><i className="fa-brands fa-telegram mr-1.5 text-sky-500" />Telegram: {saved.notification === "sent" ? "ส่งแจ้งเตือนแล้ว" : saved.notification === "skipped" ? "ไม่ส่งตามการตั้งค่า" : "ส่งไม่สำเร็จ (ข้อมูลหลักบันทึกแล้ว)"}</p>
+            {saved.changed.length > 0 && <p data-testid="changed-warning" role="alert" className="mx-auto mt-4 max-w-xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm font-medium text-amber-900"><i className="fa-solid fa-triangle-exclamation mr-2" />รายการที่ {saved.changed.join(", ")} บันทึกเข้าระบบไปแล้วตั้งแต่การส่งครั้งก่อน ข้อมูลที่แก้หลังจากนั้นยังไม่ถูกบันทึก กรุณาแก้ไขรายการนั้นในหน้ารายละเอียด</p>}
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               <button type="button" onClick={startNew} className="primary-button"><i className="fa-solid fa-plus" />บันทึกเหตุการณ์ใหม่</button>
               <Link to="/data" className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">ดูรายการความเสี่ยง</Link>

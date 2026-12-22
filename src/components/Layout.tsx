@@ -30,7 +30,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const formProgressState = useFormProgress();
   const reportProgress = location.pathname === '/report' ? formProgressState : null;
   const navigate = useNavigate();
-  const deployVersion = '2.14.2';
+  const deployVersion = '2.14.3';
   const deployRef = import.meta.env.VITE_DEPLOY_REF || 'local';
   const activeItem = allItems.find(item => item.path.split('?')[0] === location.pathname) ?? { label: location.pathname === '/' ? 'ภาพรวม' : 'Workspace', icon: 'fa-solid fa-grid-2' };
   const filteredItems = useMemo(() => allItems.filter(item => `${item.label} ${item.description}`.toLowerCase().includes(query.toLowerCase())).slice(0, 6), [query]);
