@@ -13,6 +13,8 @@ const rows = [
   { ...base, id: 'a1', event_id: 'EVT-A', entry_no: 1, risk_items: ['สิ่งส่งตรวจ Hemolysis'] },
   { ...base, id: 'a3', event_id: 'EVT-A', entry_no: 3, risk_items: [], other_risk_item: 'การส่งต่อ Out Lab ผิดพลาด' },
   { ...base, id: 'n1', event_id: 'EVT-N', entry_no: 1, risk_type: 'Non-clinic', impact_level: '1', risk_items: [], other_risk_item: 'สิ้นเปลืองอุปกรณ์/ทรัพยากรณ์/งบประมาณ และเวลาโดยไม่จำเป็น' },
+  { ...base, id: 'm1', event_id: 'EVT-M', entry_no: 1, risk_items: ['เจาะเลือดผิดคน/สลับคน'] },
+  { ...base, id: 'm2', event_id: 'EVT-M', entry_no: 2, risk_type: 'Non-clinic', impact_level: '2', risk_items: ['เอกสารสูญหาย'] },
 ];
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1300, height: 1000 } }); const p = await ctx.newPage();
@@ -21,12 +23,16 @@ const rows = [
   await ctx.route('**/api/notify**', r => r.fulfill({ json: { data: [] } }));
 
   await p.goto(BASE + '/data'); await p.waitForTimeout(1500);
-  check('counter shows entries and events', (await p.locator('[data-testid=table-count]').innerText()).replace(/\s+/g, ' ').includes('5 รายการความเสี่ยง จาก 3 เหตุการณ์'));
+  check('counter shows entries and events', (await p.locator('[data-testid=table-count]').innerText()).replace(/\s+/g, ' ').includes('7 รายการความเสี่ยง จาก 4 เหตุการณ์'));
   const chips = await p.locator('[data-testid=event-size]').allInnerTexts();
-  check('only the 3 rows of the 3-entry event get a chip', chips.length === 3 && chips.every(t => t.includes('จาก 3')));
+  check('rows of multi-entry events get a chip (3 + 2)', chips.length === 5 && chips.filter(t => t.includes('/3')).length === 3 && chips.filter(t => t.includes('/2')).length === 2);
   const order = await p.locator('tbody tr').evaluateAll(trs => trs.map(tr => tr.innerText));
   const idx = (text) => order.findIndex(t => t.includes(text));
-  check('rows of one event sit together in entry order', idx('รายการที่ 1 จาก 3') < idx('รายการที่ 2 จาก 3') && idx('รายการที่ 2 จาก 3') < idx('รายการที่ 3 จาก 3') && idx('รายการที่ 3 จาก 3') - idx('รายการที่ 1 จาก 3') === 2);
+  check('rows of one event sit together in entry order', idx('รายการ 1/3') < idx('รายการ 2/3') && idx('รายการ 2/3') < idx('รายการ 3/3') && idx('รายการ 3/3') - idx('รายการ 1/3') === 2);
+  const colors = await p.locator('tbody tr').evaluateAll(trs => trs.map(tr => tr.dataset.eventColor));
+  const ofEvent = (text) => colors[idx(text)];
+  check('one colour per event, different between events, none for one-entry events', ofEvent('รายการ 1/3') === ofEvent('รายการ 3/3') && ofEvent('รายการ 1/2') === ofEvent('รายการ 2/2') && ofEvent('รายการ 1/3') !== ofEvent('รายการ 1/2') && colors.filter(c => c === '').length === 2);
+  check('legend explains the colours and numbers', (await p.locator('[data-testid=event-legend]').innerText()).includes('เหตุการณ์เดียวกัน'));
   const tip = await p.locator('[data-testid=event-size]').first().getAttribute('title');
   check('chip tooltip lists the event\'s items', tip.includes('1. สิ่งส่งตรวจ Hemolysis') && tip.includes('3. การส่งต่อ Out Lab ผิดพลาด'));
   await p.screenshot({ path: SHOTS + '/event-size.png' });

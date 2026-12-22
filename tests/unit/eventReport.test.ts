@@ -77,3 +77,21 @@ test('compareEventOrder keeps the rows of one event together, in entry order', a
   ];
   assert.deepEqual([...rows].sort(compareEventOrder).map((r) => r.id), ['x1', 'x2', 'y1']);
 });
+
+test('eventColors: each multi-entry event gets its own colour; neighbouring events never share one', async () => {
+  const { eventColors, eventSizes } = await import('../../src/lib/eventReport.ts');
+  const rows = [
+    row({ id: 'a1', event_id: 'EVT-A', entry_no: 1 }), row({ id: 'a2', event_id: 'EVT-A', entry_no: 2 }),
+    row({ id: 's1', event_id: 'EVT-S', entry_no: 1 }),
+    row({ id: 'b1', event_id: 'EVT-B', entry_no: 1 }), row({ id: 'b2', event_id: 'EVT-B', entry_no: 2 }),
+    row({ id: 'c1', event_id: 'EVT-C', entry_no: 1 }), row({ id: 'c2', event_id: 'EVT-C', entry_no: 2 }),
+  ];
+  const colors = eventColors(rows, eventSizes(rows), 3);
+  assert.equal(colors.get('a1'), colors.get('a2'));
+  assert.equal(colors.has('s1'), false, 'a one-entry event has no colour');
+  assert.deepEqual([colors.get('a1'), colors.get('b1'), colors.get('c1')], [0, 1, 2]);
+  assert.equal(colors.get('b2'), 1);
+  // Wraps around the palette, still differing from the event right before it.
+  const more = [...rows, row({ id: 'd1', event_id: 'EVT-D', entry_no: 1 }), row({ id: 'd2', event_id: 'EVT-D', entry_no: 2 })];
+  assert.equal(eventColors(more, eventSizes(more), 3).get('d1'), 0);
+});

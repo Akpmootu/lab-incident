@@ -24,7 +24,8 @@ One sheet row = one risk entry. Rows recorded together share `event_id`; `entry_
 The form asks for `incident_details` once per event (section 1) and copies it to every row;
 `initial_response`, impact, likelihood and department are per entry. Older drafts are migrated by `normalizeDraft`.
 On load, `recordItems` renames old items (`RENAMED_ITEMS`) and turns a custom "อื่นๆ" item that is now on `RISK_ITEMS`
-into that listed item. The data table shows "รายการที่ n จาก N" per row from `eventSizes` (whole event, not the filter).
+into that listed item. The data table shows "รายการ n/N" per row from `eventSizes` (whole event, not the filter); rows of a multi-entry
+event share one colour (`eventColors` + `EVENT_PALETTE`, neighbouring events differ, no red/green).
 
 ## Working agreement
 Reply to the owner in Thai. Push to the session branch, share the Vercel Preview, and merge to
