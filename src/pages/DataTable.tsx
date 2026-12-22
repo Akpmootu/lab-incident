@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { fetchIncidents, updateIncident, deleteIncident } from '../lib/dataApi';
+import { compareEventOrder, eventSizes } from '../lib/eventReport';
 import { useSearchParams } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '../lib/utils';
@@ -152,6 +153,9 @@ export default function DataTable() {
   }, [incidents, searchTerm, filterYear, filterMonth, filterType, filterImpact, filterPerson, filterDate, filterQuarter, filterDepartment, dateFrom, dateTo]);
   const riskCatalog = useMemo(() => Array.from(new Set(incidents.flatMap(inc => [...(inc.risk_items || []), ...(inc.other_risk_item ? ['รายการอื่นๆ'] : [])]))), [incidents]);
   const riskNumberMap = useMemo(() => new Map(riskCatalog.map((item, index) => [item, index + 1])), [riskCatalog]);
+  // Sizes come from every row, not just the filtered ones, so "2/3" always counts the whole event.
+  const eventSizeMap = useMemo(() => eventSizes(incidents), [incidents]);
+  const filteredEvents = useMemo(() => new Set(filteredData.map(inc => String(inc.event_id || '').trim() || inc.id)).size, [filteredData]);
   const getRiskLabel = (incident: Incident) => [...(incident.risk_items || []), ...(incident.other_risk_item ? [incident.other_risk_item] : [])].filter(Boolean).join(', ') || 'ไม่ระบุ';
   const sortedData = useMemo(() => {
     const valueFor = (incident: Incident) => {
@@ -164,7 +168,7 @@ export default function DataTable() {
     };
     return [...filteredData].sort((a, b) => {
       const comparison = String(valueFor(a)).localeCompare(String(valueFor(b)), 'th', { numeric: true });
-      return sortConfig.direction === 'asc' ? comparison : -comparison;
+      return (sortConfig.direction === 'asc' ? comparison : -comparison) || compareEventOrder(a, b);
     });
   }, [filteredData, sortConfig]);
   const pageCount = Math.max(1, Math.ceil(filteredData.length / pageSize));
@@ -398,6 +402,8 @@ export default function DataTable() {
 
           worksheet.columns = [
             { header: 'ลำดับ', key: 'id', width: 10 },
+            { header: 'รหัสเหตุการณ์', key: 'event_id', width: 22 },
+            { header: 'รายการที่ (ในเหตุการณ์)', key: 'event_entry', width: 14 },
             { header: 'วันที่', key: 'incident_date', width: 15 },
             { header: 'ประเภท', key: 'risk_type', width: 15 },
             { header: 'ขั้นตอน', key: 'process_type', width: 20 },
@@ -415,6 +421,8 @@ export default function DataTable() {
           filteredData.forEach((incident, index) => {
             worksheet.addRow({
               id: index + 1,
+              event_id: incident.event_id || '-',
+              event_entry: (() => { const size = eventSizeMap.get(incident.id); return size ? `${size.no} จาก ${size.total}` : '-'; })(),
               incident_date: dayjs(incident.incident_date).format('DD/MM/YYYY'),
               risk_type: incident.risk_type,
               process_type: incident.process_type || '-',
@@ -519,7 +527,7 @@ export default function DataTable() {
               <label className="text-xs font-semibold text-slate-500">ผู้รับผิดชอบ<select value={filterPerson} onChange={e => setFilterPerson(e.target.value)} className="mt-1 w-full rounded-xl border-slate-200 bg-white text-sm"><option value="all">ทุกคน</option>{persons.map(person => <option key={person} value={String(person)}>{person}</option>)}</select></label>
               <div className="flex items-end"><button onClick={() => { setSearchTerm(''); setFilterYear('all'); setFilterMonth('all'); setFilterType('all'); setFilterImpact('all'); setFilterPerson('all'); setFilterQuarter('all'); setFilterDepartment('all'); setDateFrom(''); setDateTo(''); }} className="w-full rounded-xl border border-maroon-200 bg-white px-3 py-2.5 text-sm font-bold text-maroon-700 hover:bg-maroon-50">ล้างตัวกรองทั้งหมด</button></div>
             </div>}
-            <p className="mt-3 text-xs text-slate-500">กำลังแสดง <b className="text-slate-800">{filteredData.length}</b> รายการ · Export จะใช้ข้อมูลตามตัวกรองนี้</p>
+            <p className="mt-3 text-xs text-slate-500" data-testid="table-count">กำลังแสดง <b className="text-slate-800">{filteredData.length}</b> รายการความเสี่ยง จาก <b className="text-slate-800">{filteredEvents}</b> เหตุการณ์ · Export จะใช้ข้อมูลตามตัวกรองนี้</p>
           </div>
 
           {/* Table */}
@@ -720,7 +728,7 @@ export default function DataTable() {
                       ) : (
                         // View Mode Row
                         <>
-                          <td className="px-4 py-3 font-medium text-slate-900">
+                          <td className={cn('px-4 py-3 font-medium text-slate-900', (eventSizeMap.get(incident.id)?.total || 1) > 1 && 'border-l-4 border-l-amber-300')}>
                             {formatDateTH(incident.incident_date)}
                           </td>
                           <td className="px-4 py-3">
@@ -731,8 +739,13 @@ export default function DataTable() {
                               {incident.risk_type}
                             </span>
                           </td>
-                          <td className="px-4 py-3 max-w-[200px] truncate" title={incident.risk_items?.join(', ') || incident.other_risk_item || '-'}>
+                          <td className="px-4 py-3 max-w-[260px]" title={incident.risk_items?.join(', ') || incident.other_risk_item || '-'}>
                             <div className="flex min-w-0 items-center gap-2"><span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold text-white', incident.other_risk_item ? 'bg-violet-600' : 'bg-maroon-700')} title={incident.other_risk_item ? 'หมายเลขกลุ่มรายการอื่นๆ' : `ความเสี่ยงลำดับ ${riskNumberMap.get(getRiskLabel(incident)) || '-'}`}>{riskNumberMap.get(incident.other_risk_item ? 'รายการอื่นๆ' : getRiskLabel(incident)) || '-'} </span><span className="truncate">{incident.other_risk_item || incident.risk_items?.join(', ') || '-'}</span></div>
+                            {(() => {
+                              const size = eventSizeMap.get(incident.id);
+                              if (!size || size.total < 2) return null;
+                              return <span data-testid="event-size" className="ml-9 mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-inset ring-amber-200" title={`เหตุการณ์นี้มี ${size.total} รายการความเสี่ยง:\n${size.items.map((item, i) => `${i + 1}. ${item}`).join('\n')}`}><i className="fa-solid fa-layer-group text-[10px]" aria-hidden="true" />รายการที่ {size.no} จาก {size.total} ในเหตุการณ์นี้</span>;
+                            })()}
                           </td>
                           <td className="px-4 py-3">
                             <span className={cn('inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset', getDepartmentStyle(incident.causing_department))}>

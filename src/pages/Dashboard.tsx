@@ -193,7 +193,6 @@ export default function Dashboard() {
         "รวม",
         "กราฟแนวโน้ม",
         "การแก้ไข",
-        "แนวทางปฏิบัติ",
         "หมายเหตุ",
       ];
       worksheet.addRow(header);
@@ -221,14 +220,13 @@ export default function Dashboard() {
         rowData.push(total);
         rowData.push(""); // Placeholder for chart
 
-        // Get the most recent initial_response and guideline for this item
+        // Get the most recent initial_response for this item
         const latestInc = itemIncidents.sort(
           (a, b) =>
             new Date(b.incident_date).getTime() -
             new Date(a.incident_date).getTime(),
         )[0];
         rowData.push(latestInc?.initial_response || "");
-        rowData.push(latestInc?.guideline || "");
         rowData.push(""); // Note
 
         const row = worksheet.addRow(rowData);
@@ -259,7 +257,6 @@ export default function Dashboard() {
       worksheet.getColumn(2).width = 30; // ความเสี่ยง
       worksheet.getColumn(columns.length + 4).width = 25; // กราฟแนวโน้ม
       worksheet.getColumn(columns.length + 5).width = 30; // การแก้ไข
-      worksheet.getColumn(columns.length + 6).width = 30; // แนวทางปฏิบัติ
 
       // Header styling
       worksheet.getRow(1).font = { bold: true };
@@ -488,9 +485,6 @@ export default function Dashboard() {
                 <th className="border border-slate-200 px-4 py-3 min-w-[200px]">
                   การแก้ไข
                 </th>
-                <th className="border border-slate-200 px-4 py-3 min-w-[200px]">
-                  แนวทางปฏิบัติ
-                </th>
                 <th className="border border-slate-200 px-4 py-3 min-w-[100px]">
                   หมายเหตุ
                 </th>
@@ -500,7 +494,7 @@ export default function Dashboard() {
               {uniqueRiskItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={columns.length + 7}
+                    colSpan={columns.length + 6}
                     className="px-4 py-8 text-center text-slate-500"
                   >
                     ไม่พบข้อมูลในช่วงเวลาที่เลือก
@@ -565,9 +559,6 @@ export default function Dashboard() {
                       </td>
                       <td className="border border-slate-200 px-4 py-2 text-xs text-slate-600 whitespace-pre-wrap">
                         {latestInc?.initial_response || "-"}
-                      </td>
-                      <td className="border border-slate-200 px-4 py-2 text-xs text-slate-600 whitespace-pre-wrap">
-                        {latestInc?.guideline || "-"}
                       </td>
                       <td className="border border-slate-200 px-4 py-2 text-xs text-slate-600"></td>
                     </tr>
