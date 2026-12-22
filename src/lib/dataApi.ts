@@ -1,4 +1,4 @@
-import { currentItemName } from './riskEntries';
+import { recordItems } from './riskEntries';
 
 export interface IncidentRecord {
   id: string;
@@ -46,7 +46,7 @@ async function request<T>(options: RequestInit = {}, query = ''): Promise<T> {
 
 export async function fetchIncidents(): Promise<IncidentRecord[]> {
   const result = await request<{ data: IncidentRecord[] }>();
-  return (result.data || []).map((incident) => Array.isArray(incident.risk_items) ? { ...incident, risk_items: incident.risk_items.map((item) => currentItemName(String(item))) } : incident);
+  return (result.data || []).map((incident) => ({ ...incident, ...recordItems(incident) }));
 }
 
 export interface AuditEvent { id: string; incident_id: string; edited_at: string; edited_by: string; changes: Record<string, { old: unknown; new: unknown }> }

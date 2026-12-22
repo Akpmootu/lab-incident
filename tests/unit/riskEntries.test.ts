@@ -113,14 +113,24 @@ test('normalizeDraft moves details from an older draft entry up to the event', (
 
 test('RISK_ITEMS follows the risk profile of fiscal year 2570 (Word file)', async () => {
   const { RISK_ITEMS } = await import('../../src/lib/riskEntries.ts');
-  assert.equal(RISK_ITEMS['Pre-analytical'].length, 13);
+  assert.equal(RISK_ITEMS['Pre-analytical'].length, 14);
   assert.equal(RISK_ITEMS.Analytical.length, 7);
   assert.equal(RISK_ITEMS['Post-analytical'].length, 8);
-  assert.equal(RISK_ITEMS['Non-clinic'].length, 12);
-  assert.deepEqual(RISK_ITEMS['Pre-analytical'].slice(-3), ['เจาะเลือดผิดคน/สลับคน', 'ติดบาร์โค้ดสลับTube', 'ผู้ป่วยโดนเจาะเลือดเกิน 3 ครั้ง']);
+  assert.equal(RISK_ITEMS['Non-clinic'].length, 13);
+  assert.deepEqual(RISK_ITEMS['Pre-analytical'].slice(-4), ['เจาะเลือดผิดคน/สลับคน', 'ติดบาร์โค้ดสลับTube', 'ผู้ป่วยโดนเจาะเลือดเกิน 3 ครั้ง', 'การส่งต่อ Out Lab ผิดพลาด']);
   assert.equal(RISK_ITEMS.Analytical[6], 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง');
   assert.equal(RISK_ITEMS['Post-analytical'][7], 'ไม่ได้รายงานค่าวิกฤตในระบบ/ไม่ได้โทรแจ้งค่าวิกฤต');
-  assert.deepEqual(RISK_ITEMS['Non-clinic'].slice(-2), ['ไม่เบิกหรือจ่ายของตามระยะเวลาที่กำหนด', 'จ่ายของไม่ครบตามรายการเบิก']);
+  assert.deepEqual(RISK_ITEMS['Non-clinic'].slice(-3), ['ไม่เบิกหรือจ่ายของตามระยะเวลาที่กำหนด', 'จ่ายของไม่ครบตามรายการเบิก', 'สิ้นเปลืองอุปกรณ์/ทรัพยากร/งบประมาณ และเวลาโดยไม่จำเป็น']);
+});
+
+test('recordItems: a custom item that is now on the list counts as that item', async () => {
+  const { recordItems } = await import('../../src/lib/riskEntries.ts');
+  // Typed as "อื่นๆ" before the item was listed (also with the misspelling staff used).
+  assert.deepEqual(recordItems({ risk_items: [], other_risk_item: ' การส่งต่อ Out Lab ผิดพลาด ' }), { risk_items: ['การส่งต่อ Out Lab ผิดพลาด'], other_risk_item: null });
+  assert.deepEqual(recordItems({ risk_items: [], other_risk_item: 'สิ้นเปลืองอุปกรณ์/ทรัพยากรณ์/งบประมาณ และเวลาโดยไม่จำเป็น' }), { risk_items: ['สิ้นเปลืองอุปกรณ์/ทรัพยากร/งบประมาณ และเวลาโดยไม่จำเป็น'], other_risk_item: null });
+  // Listed items are renamed; a free-text item that is not on the list stays custom.
+  assert.deepEqual(recordItems({ risk_items: ['การเกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/มีอาการข้างเคียงหลังการให้เลือด'], other_risk_item: '' }), { risk_items: ['เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง'], other_risk_item: '' });
+  assert.deepEqual(recordItems({ risk_items: [], other_risk_item: 'Scan ผลคนไข้ผิดคน' }), { risk_items: [], other_risk_item: 'Scan ผลคนไข้ผิดคน' });
 });
 
 test('currentItemName maps a renamed item to its 2570 name and leaves others alone', async () => {
