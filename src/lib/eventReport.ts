@@ -32,6 +32,52 @@ export function eventRepresentatives(incidents: IncidentRecord[]): string[] {
   return [...first.values()].map((item) => item.id);
 }
 
+const eventKey = (item: IncidentRecord) => String(item.event_id || '').trim() || `row:${item.id}`;
+const itemLabel = (item: IncidentRecord) => [...(item.risk_items || []), ...(item.other_risk_item ? [item.other_risk_item] : [])].filter(Boolean).join(', ') || 'ไม่ระบุ';
+
+export interface EventSize {
+  /** This row's place in its event (1-based, by entry_no). */
+  no: number;
+  /** How many risk entries the event has. */
+  total: number;
+  /** The event's risk items, in entry order. */
+  items: string[];
+}
+
+/** For each row id: how many risk entries its event has and which number this row is. Rows without event_id are events of one. */
+export function eventSizes(incidents: IncidentRecord[]): Map<string, EventSize> {
+  const groups = new Map<string, IncidentRecord[]>();
+  for (const item of incidents) groups.set(eventKey(item), [...(groups.get(eventKey(item)) || []), item]);
+  const sizes = new Map<string, EventSize>();
+  for (const rows of groups.values()) {
+    const ordered = [...rows].sort((a, b) => Number(a.entry_no || 0) - Number(b.entry_no || 0));
+    const items = ordered.map(itemLabel);
+    ordered.forEach((item, index) => sizes.set(item.id, { no: index + 1, total: ordered.length, items }));
+  }
+  return sizes;
+}
+
+/**
+ * A colour slot (0 … paletteSize-1) for each row of an event with more than one entry, given in the order the
+ * rows are shown: events take the next slot as they first appear, so neighbouring events always differ.
+ */
+export function eventColors(shown: IncidentRecord[], sizes: Map<string, EventSize>, paletteSize: number): Map<string, number> {
+  const slots = new Map<string, number>();
+  const colors = new Map<string, number>();
+  for (const item of shown) {
+    if ((sizes.get(item.id)?.total || 1) < 2) continue;
+    const key = eventKey(item);
+    if (!slots.has(key)) slots.set(key, slots.size % paletteSize);
+    colors.set(item.id, slots.get(key)!);
+  }
+  return colors;
+}
+
+/** Tie-break for table sorting: rows of one event side by side, in entry order. */
+export function compareEventOrder(a: IncidentRecord, b: IncidentRecord): number {
+  return eventKey(a).localeCompare(eventKey(b)) || Number(a.entry_no || 0) - Number(b.entry_no || 0);
+}
+
 /**
  * Where to cut a tall report into pages: the lowest block boundary that still fits on each page.
  * `boundaries` are the bottoms of blocks that must not be split (px from the top), `total` the full height.

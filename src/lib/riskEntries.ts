@@ -18,6 +18,7 @@ export const RISK_ITEMS = {
     'เจาะเลือดผิดคน/สลับคน',
     'ติดบาร์โค้ดสลับTube',
     'ผู้ป่วยโดนเจาะเลือดเกิน 3 ครั้ง',
+    'การส่งต่อ Out Lab ผิดพลาด',
   ],
   Analytical: [
     'ตรวจวิเคราะห์ไม่ครบ,ไม่ตรง ตามรายการที่แพทย์สั่ง',
@@ -51,16 +52,33 @@ export const RISK_ITEMS = {
     'เครื่องมือเสียหาย/ชำรุด/ไม่พร้อมใช้งาน',
     'ไม่เบิกหรือจ่ายของตามระยะเวลาที่กำหนด',
     'จ่ายของไม่ครบตามรายการเบิก',
+    'สิ้นเปลืองอุปกรณ์/ทรัพยากร/งบประมาณ และเวลาโดยไม่จำเป็น',
   ],
 };
 
 /** Items renamed in the risk profile (old name → current name), so older sheet rows still count under the current item. */
 export const RENAMED_ITEMS: Record<string, string> = {
   'การเกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/มีอาการข้างเคียงหลังการให้เลือด': 'เกิดปฏิกิริยาหลังการให้เลือด/แพ้เลือด/เกิดอาการข้างเคียง',
+  // Typed as a custom item ("อื่นๆ") before it was added to the list, with this spelling.
+  'สิ้นเปลืองอุปกรณ์/ทรัพยากรณ์/งบประมาณ และเวลาโดยไม่จำเป็น': 'สิ้นเปลืองอุปกรณ์/ทรัพยากร/งบประมาณ และเวลาโดยไม่จำเป็น',
 };
 
 export function currentItemName(item: string): string {
   return RENAMED_ITEMS[item] ?? item;
+}
+
+const LISTED_ITEMS = new Set<string>(Object.values(RISK_ITEMS).flat());
+
+/**
+ * A saved row's items under their current names. A custom item ("อื่นๆ") that has since been added
+ * to the list counts as that listed item, so older rows join its totals and trends.
+ */
+export function recordItems(record: { risk_items?: unknown; other_risk_item?: string | null }): { risk_items: string[]; other_risk_item: string | null } {
+  const items = Array.isArray(record.risk_items) ? record.risk_items.map((item) => currentItemName(String(item))) : [];
+  const custom = record.other_risk_item ?? null;
+  const listed = currentItemName(String(custom || '').trim());
+  if (!items.length && LISTED_ITEMS.has(listed)) return { risk_items: [listed], other_risk_item: null };
+  return { risk_items: items, other_risk_item: custom };
 }
 
 export const IMPACT_LEVELS = { Clinic: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'], 'Non-clinic': ['0', '1', '2', '3', '4'] };

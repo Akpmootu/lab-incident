@@ -121,6 +121,11 @@ html, body, #root { max-width: 100%; overflow-x: hidden; }
 @font-face { font-family: 'THSarabunIT9'; font-weight: 400; font-display: block; src: local('TH SarabunIT๙'), local('THSarabunIT๙'), url('/fonts/THSarabunIT9.ttf') format('truetype'); }
 @font-face { font-family: 'THSarabunIT9'; font-weight: 700; font-display: block; src: local('TH SarabunIT๙ Bold'), local('THSarabunIT๙-Bold'), url('/fonts/THSarabunIT9-Bold.ttf') format('truetype'); }
 .report-font { font-family: 'THSarabunIT9', 'TH SarabunIT๙', 'TH Sarabun New', 'TH SarabunPSK', serif; }
+/* Everything stays inside the 180 mm frame: undo the phone rule `table { min-width: 720px }` and break long words. */
+.report-content { overflow-wrap: anywhere; }
+.report-content table { min-width: 0; }
+.report-grid { table-layout: fixed; }
+.report-grid th { white-space: nowrap; }
 .report-info th, .report-info td { border: 1px solid #000; padding: .4mm 2mm; text-align: left; vertical-align: top; }
 .report-info th { width: 22%; background: #eef1f5; font-weight: 700; }
 .report-grid th, .report-grid td { border: 1px solid #000; padding: .2mm 1.2mm; vertical-align: top; }

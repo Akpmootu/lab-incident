@@ -51,3 +51,47 @@ test('reportFileName uses the incident date and a safe event id', async () => {
   assert.equal(reportFileName({ eventId: 'EVT-20261210-AB12C', header: { incident_date: '2026-12-10' } } as any), 'รายงานอุบัติการณ์_2026-12-10_EVT-20261210-AB12C.pdf');
   assert.equal(reportFileName({ eventId: 'a/b c', header: { incident_date: '' } } as any), 'รายงานอุบัติการณ์_a-b-c.pdf');
 });
+
+test('eventSizes: how many risk entries each event has, and where each row sits', async () => {
+  const { eventSizes } = await import('../../src/lib/eventReport.ts');
+  const rows = [
+    row({ id: 'a2', event_id: 'EVT-1', entry_no: 2, risk_items: ['B'] }),
+    row({ id: 'a1', event_id: 'EVT-1', entry_no: 1, risk_items: ['A'] }),
+    row({ id: 'a3', event_id: 'EVT-1', entry_no: 3, risk_items: [], other_risk_item: 'C เอง' }),
+    row({ id: 'b1', event_id: 'EVT-2', entry_no: 1, risk_items: ['D'] }),
+    row({ id: 'old', event_id: '', risk_items: ['E'] }),
+  ];
+  const sizes = eventSizes(rows);
+  assert.deepEqual(sizes.get('a2'), { no: 2, total: 3, items: ['A', 'B', 'C เอง'] });
+  assert.deepEqual(sizes.get('a1'), { no: 1, total: 3, items: ['A', 'B', 'C เอง'] });
+  assert.deepEqual(sizes.get('b1'), { no: 1, total: 1, items: ['D'] });
+  assert.deepEqual(sizes.get('old'), { no: 1, total: 1, items: ['E'] });
+});
+
+test('compareEventOrder keeps the rows of one event together, in entry order', async () => {
+  const { compareEventOrder } = await import('../../src/lib/eventReport.ts');
+  const rows = [
+    row({ id: 'x2', event_id: 'EVT-X', entry_no: 2 }),
+    row({ id: 'y1', event_id: 'EVT-Y', entry_no: 1 }),
+    row({ id: 'x1', event_id: 'EVT-X', entry_no: 1 }),
+  ];
+  assert.deepEqual([...rows].sort(compareEventOrder).map((r) => r.id), ['x1', 'x2', 'y1']);
+});
+
+test('eventColors: each multi-entry event gets its own colour; neighbouring events never share one', async () => {
+  const { eventColors, eventSizes } = await import('../../src/lib/eventReport.ts');
+  const rows = [
+    row({ id: 'a1', event_id: 'EVT-A', entry_no: 1 }), row({ id: 'a2', event_id: 'EVT-A', entry_no: 2 }),
+    row({ id: 's1', event_id: 'EVT-S', entry_no: 1 }),
+    row({ id: 'b1', event_id: 'EVT-B', entry_no: 1 }), row({ id: 'b2', event_id: 'EVT-B', entry_no: 2 }),
+    row({ id: 'c1', event_id: 'EVT-C', entry_no: 1 }), row({ id: 'c2', event_id: 'EVT-C', entry_no: 2 }),
+  ];
+  const colors = eventColors(rows, eventSizes(rows), 3);
+  assert.equal(colors.get('a1'), colors.get('a2'));
+  assert.equal(colors.has('s1'), false, 'a one-entry event has no colour');
+  assert.deepEqual([colors.get('a1'), colors.get('b1'), colors.get('c1')], [0, 1, 2]);
+  assert.equal(colors.get('b2'), 1);
+  // Wraps around the palette, still differing from the event right before it.
+  const more = [...rows, row({ id: 'd1', event_id: 'EVT-D', entry_no: 1 }), row({ id: 'd2', event_id: 'EVT-D', entry_no: 2 })];
+  assert.equal(eventColors(more, eventSizes(more), 3).get('d1'), 0);
+});

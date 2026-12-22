@@ -39,6 +39,16 @@ Reply in Thai: what changed, how it was tested, the Preview link, and wait for "
   until `success`. Report the PR link (`[akpmootu/lab-incident#n](https://github.com/akpmootu/lab-incident/pull/n)`)
   and the Production URL; remind the owner to hard-refresh and check the version in the footer.
 
+## Environments and env vars
+- Google Sheet / service-account / Telegram env vars are set for **Production only**, so a Preview
+  cannot read live data, sign admin sessions or send Telegram: test those on Production after merge.
+- Set or change Vercel env vars with the Vercel MCP tools (`create_project_env` with `upsert: "true"`;
+  project `lab-incident`, team slug `akpmootus-projects`). Use `sensitive` for secrets, never decrypt them.
+- This container's proxy blocks `*.vercel.app`; to check a live endpoint (e.g. `/api/auth?view=config`)
+  use `mcp__Vercel__web_fetch_vercel_url` (GET only) instead of curl.
+- A Google OAuth Client ID can only be created by the owner in Google Cloud Console (no API, no login
+  here): give click-by-click steps and offer the `ADMIN_PASSWORD` fallback meanwhile.
+
 ## Never
 - Commit `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, or Google service-account keys; they live in Vercel env vars.
 - Merge to main without the owner's "deploy ได้เลย".

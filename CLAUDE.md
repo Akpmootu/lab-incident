@@ -23,6 +23,9 @@ them). Risk grading rules live in `src/lib/riskMatrix.ts`. Visual rules: `docs/d
 One sheet row = one risk entry. Rows recorded together share `event_id`; `entry_no` orders them.
 The form asks for `incident_details` once per event (section 1) and copies it to every row;
 `initial_response`, impact, likelihood and department are per entry. Older drafts are migrated by `normalizeDraft`.
+On load, `recordItems` renames old items (`RENAMED_ITEMS`) and turns a custom "อื่นๆ" item that is now on `RISK_ITEMS`
+into that listed item. The data table shows "รายการ n/N" per row from `eventSizes` (whole event, not the filter); rows of a multi-entry
+event share one colour (`eventColors` + `EVENT_PALETTE`, neighbouring events differ, no red/green).
 
 ## Working agreement
 Reply to the owner in Thai. Push to the session branch, share the Vercel Preview, and merge to
@@ -69,6 +72,7 @@ How work is run here (superpowers plugin):
   digits as Thai digits by itself), logo `public/krh-logo.png`, QR → `/incident/:id`. Export PDF and the table's
   "พิมพ์รายงานทั้งหมด" (one PDF per event in a zip) rasterise `.report-content` with html2canvas-pro and only end a
   page between `data-block` elements (`pageBreaks`). e2e needs a UTF-8 locale for Thai download names (set in run-all.sh).
+  The phone rule `table { min-width: 720px }` is undone for `.report-content`; `report-fit` checks nothing leaves the frame.
 - Admin (`/admin`, `/admin/audit|notifications|system-status`, old paths redirect): Google Sign-In → `api/auth.ts`
   sets an HMAC-signed HttpOnly `lab_admin` cookie (12 h). Env: `GOOGLE_OAUTH_CLIENT_ID`, `ADMIN_EMAILS` (keep emails out of
   this public repo). Optional `ADMIN_PASSWORD` = temporary password login (signs in as the first ADMIN_EMAILS entry); the
